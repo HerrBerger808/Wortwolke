@@ -109,7 +109,7 @@ echo renderFlash();
                     <?php if ($s['expires_at']): ?>
                         <?= date('d.m.Y H:i', strtotime($s['expires_at'])) ?>
                         <?php if ($remaining !== null && $remaining > 0): ?>
-                        <br><span style="font-size:10px;">(noch <?= $remaining ?> h)</span>
+                        <br><span style="font-size:10px;">(noch <?= fmtHours((int)$remaining) ?>)</span>
                         <?php endif; ?>
                     <?php else: ?>–<?php endif; ?>
                 </td>
@@ -196,7 +196,7 @@ echo renderFlash();
                     <?php if ($deleteAt): ?>
                         <?= date('d.m.Y H:i', $deleteAt) ?>
                         <?php if ($deleteAt > time()): ?>
-                        <br><span style="font-size:10px;">(noch <?= ceil(($deleteAt - time()) / 3600) ?> h)</span>
+                        <br><span style="font-size:10px;">(noch <?= fmtHours((int)ceil(($deleteAt - time()) / 3600)) ?>)</span>
                         <?php endif; ?>
                     <?php else: ?>–<?php endif; ?>
                 </td>

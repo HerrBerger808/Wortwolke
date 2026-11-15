@@ -123,7 +123,7 @@ $baseUrl = 'https://' . $host;
             <h3 class="fw-bold">Sitzung erstellt!</h3>
             <p class="text-muted mb-4">
                 Deine Gastsitzung läuft automatisch nach
-                <strong><?= $guestHours ?> Stunde<?= $guestHours != 1 ? 'n' : '' ?></strong> ab.
+                <strong><?= fmtHours($guestHours) ?></strong> ab.
             </p>
 
             <div class="row g-3 justify-content-center mb-4">
@@ -187,7 +187,7 @@ $baseUrl = 'https://' . $host;
         <p class="text-muted">
             Erstelle eine eigene Wortwolken-Sitzung ohne Anmeldung.
             Du erhältst einen Admin-Link und einen Teilnehmer-Link.
-            Die Sitzung wird nach <strong><?= $guestHours ?> Stunde<?= $guestHours != 1 ? 'n' : '' ?></strong> automatisch gelöscht.
+            Die Sitzung wird nach <strong><?= fmtHours($guestHours) ?></strong> automatisch gelöscht.
         </p>
     </div>
 

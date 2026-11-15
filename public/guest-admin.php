@@ -36,11 +36,10 @@ if ($session && $_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     }
-    // Reload session after action
     $session = $mgr->getSessionByGuestToken($token);
 }
 
-// CSRF für Gast-Admin
+// CSRF
 $csrfKey = 'guest_csrf_admin_' . substr($token, 0, 8);
 if (empty($_SESSION[$csrfKey])) {
     $_SESSION[$csrfKey] = bin2hex(random_bytes(32));
@@ -50,8 +49,15 @@ $csrfToken = $_SESSION[$csrfKey];
 $host    = $_SERVER['HTTP_HOST'] ?? '';
 $baseUrl = 'https://' . $host;
 
-$cloudData   = $session ? $mgr->getCloudData((int)$session['id']) : [];
+$cloudData    = $session ? $mgr->getCloudData((int)$session['id']) : [];
 $participants = $session ? $mgr->activeParticipants((int)$session['id']) : 0;
+$totalVotes   = array_sum(array_column($cloudData, 'vote_count'));
+$isActive     = $session && $session['status'] === 'active';
+
+// Ablauf-Infos
+$expiresTs  = $session && $session['expires_at'] ? strtotime($session['expires_at']) : null;
+$expiredNow = $expiresTs && $expiresTs < time();
+$remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : null;
 ?><!DOCTYPE html>
 <html lang="de">
 <head>
@@ -61,13 +67,37 @@ $participants = $session ? $mgr->activeParticipants((int)$session['id']) : 0;
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
+    <style>
+        .session-header {
+            background: linear-gradient(135deg,#4f46e5,#7c3aed);
+            color:#fff; border-radius:16px; padding:28px 28px 24px;
+        }
+        .session-header .code-pill {
+            background:rgba(255,255,255,.18); border-radius:30px;
+            padding:4px 16px; font-family:monospace; font-size:1.3rem;
+            font-weight:800; letter-spacing:5px;
+        }
+        .stat-tile { text-align:center; padding:16px 8px; }
+        .stat-tile .stat-num { font-size:1.8rem; font-weight:800; color:#4f46e5; line-height:1; }
+        .stat-tile .stat-lbl { font-size:.72rem; text-transform:uppercase; letter-spacing:.7px; color:#9ca3af; margin-top:4px; }
+        .link-card { border-radius:12px; overflow:hidden; }
+        .link-card .link-header { padding:10px 16px; font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.7px; }
+        .link-card .link-url { padding:8px 16px; font-family:monospace; font-size:.78rem; color:#374151; word-break:break-all; background:#f9fafb; }
+        .link-card .link-footer { padding:8px 16px; background:#fff; }
+        .result-row { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid #f3f4f6; }
+        .result-row:last-child { border-bottom:none; }
+        .result-bar-wrap { flex:1; background:#e5e7eb; border-radius:4px; height:10px; }
+        .result-bar { background:linear-gradient(90deg,#4f46e5,#7c3aed); border-radius:4px; height:10px; min-width:4px; transition:width .5s ease; }
+        .result-votes { font-size:1.1rem; font-weight:700; color:#374151; min-width:36px; text-align:right; }
+        .action-btn { border-radius:10px; padding:10px 20px; font-weight:600; }
+    </style>
 </head>
 <body class="bg-light">
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-indigo">
+<nav class="navbar navbar-dark" style="background:linear-gradient(135deg,#4f46e5,#7c3aed);">
     <div class="container-fluid px-4">
-        <span class="navbar-brand fw-bold">
-            <i class="bi bi-shield-lock-fill me-2"></i>Gast-Admin
+        <span class="navbar-brand fw-bold fs-6">
+            <i class="bi bi-shield-lock-fill me-2"></i><?= e($appTitle) ?> · Gast-Admin
         </span>
         <a href="/" class="btn btn-sm btn-outline-light">
             <i class="bi bi-house me-1"></i>Startseite
@@ -75,164 +105,224 @@ $participants = $session ? $mgr->activeParticipants((int)$session['id']) : 0;
     </div>
 </nav>
 
-<div class="container py-4" style="max-width:760px;">
+<div class="container py-4" style="max-width:800px;">
 
 <?php if (!empty($err)): ?>
     <div class="card border-0 shadow-sm text-center py-5">
         <i class="bi bi-emoji-frown display-1 text-muted opacity-25 d-block mb-3"></i>
-        <h4 class="fw-bold"><?= e($err) ?></h4>
+        <h4 class="fw-bold text-muted"><?= e($err) ?></h4>
         <a href="/guest.php" class="btn btn-primary mt-3">Neue Sitzung erstellen</a>
     </div>
 <?php else: ?>
 
 <?= $flash ?>
 
-<div class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-4">
-    <div>
-        <h2 class="fw-bold mb-1"><?= e($session['title']) ?></h2>
-        <div class="d-flex gap-2 align-items-center flex-wrap">
-            <span class="badge bg-<?= $session['status']==='active'?'success':'secondary' ?> fs-6 font-monospace px-3">
-                <?= e($session['session_code']) ?>
-            </span>
-            <span class="badge bg-<?= $session['status']==='active'?'success':'secondary' ?>">
-                <?= $session['status']==='active' ? 'Aktiv' : 'Geschlossen' ?>
-            </span>
-            <span class="badge bg-warning text-dark">Gast</span>
-            <?php if ($session['expires_at']): ?>
-            <span class="text-muted small">
-                <i class="bi bi-clock me-1"></i>Läuft ab: <?= date('d.m.Y H:i', strtotime($session['expires_at'])) ?>
-            </span>
-            <?php endif; ?>
-        </div>
-    </div>
-    <a href="<?= e('/join.php?code=' . $session['session_code']) ?>" target="_blank"
-       class="btn btn-primary">
-        <i class="bi bi-eye me-1"></i>Zur Live-Ansicht
-    </a>
-</div>
-
-<!-- Links -->
-<div class="row g-3 mb-4">
-    <div class="col-12 col-md-6">
-        <div class="card border-success h-100">
-            <div class="card-body">
-                <div class="fw-semibold mb-1"><i class="bi bi-people-fill text-success me-1"></i>Teilnehmer-Link</div>
-                <div class="font-monospace small text-break mb-2" id="pUrl">
-                    <?= e($baseUrl . '/join.php?code=' . $session['session_code']) ?>
-                </div>
-                <button class="btn btn-sm btn-outline-success" onclick="copyText('pUrl',this)">
-                    <i class="bi bi-clipboard me-1"></i>Kopieren
-                </button>
+<!-- Session-Header -->
+<div class="session-header shadow mb-4">
+    <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
+        <div>
+            <h2 class="fw-bold mb-2" style="font-size:1.5rem;"><?= e($session['title']) ?></h2>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="code-pill"><?= e($session['session_code']) ?></span>
+                <?php if ($isActive): ?>
+                <span class="badge bg-success">● Aktiv</span>
+                <?php else: ?>
+                <span class="badge bg-secondary">Geschlossen</span>
+                <?php endif; ?>
+                <span class="badge" style="background:rgba(255,255,255,.2);">Gast</span>
             </div>
         </div>
+        <a href="<?= e('/join.php?code=' . $session['session_code']) ?>" target="_blank"
+           class="btn btn-light fw-semibold">
+            <i class="bi bi-eye me-1"></i>Live-Ansicht
+        </a>
     </div>
-    <div class="col-12 col-md-6">
-        <div class="card border-warning h-100">
-            <div class="card-body">
-                <div class="fw-semibold mb-1"><i class="bi bi-shield-lock text-warning me-1"></i>Dein Admin-Link</div>
-                <div class="font-monospace small text-break mb-2" id="aUrl">
-                    <?= e($baseUrl . '/guest-admin.php?token=' . $token) ?>
+
+    <?php if ($expiresTs): ?>
+    <div class="mt-3 pt-3 border-top border-white border-opacity-25 d-flex align-items-center gap-2 flex-wrap" style="font-size:.85rem; opacity:.9;">
+        <i class="bi bi-clock"></i>
+        <?php if ($expiredNow): ?>
+            <span>Abgelaufen am <?= date('d.m.Y H:i', $expiresTs) ?></span>
+        <?php elseif ($remaining !== null): ?>
+            <span>Läuft ab am <?= date('d.m.Y H:i', $expiresTs) ?></span>
+            <span class="badge" style="background:rgba(255,255,255,.2);">noch <?= fmtHours($remaining) ?></span>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
+</div>
+
+<div class="row g-4">
+
+    <!-- Linke Spalte: Links + Ergebnisse -->
+    <div class="col-12 col-lg-7">
+
+        <!-- Links -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header fw-semibold bg-white py-2">
+                <i class="bi bi-link-45deg me-2 text-indigo"></i>Links
+            </div>
+            <div class="card-body p-3">
+                <div class="mb-3">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-success">Teilnehmer</span>
+                        <span class="text-muted small">Diesen Link für Teilnehmer freigeben</span>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center">
+                        <code class="flex-grow-1 small text-break bg-light rounded px-2 py-1 d-block" id="pUrl">
+                            <?= e($baseUrl . '/join.php?code=' . $session['session_code']) ?>
+                        </code>
+                        <button class="btn btn-sm btn-outline-success flex-shrink-0" onclick="copyText('pUrl',this)">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
                 </div>
-                <button class="btn btn-sm btn-outline-warning" onclick="copyText('aUrl',this)">
-                    <i class="bi bi-clipboard me-1"></i>Kopieren
-                </button>
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge bg-warning text-dark">Admin</span>
+                        <span class="text-muted small">Nur für dich – sicher aufbewahren!</span>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center">
+                        <code class="flex-grow-1 small text-break bg-light rounded px-2 py-1 d-block" id="aUrl">
+                            <?= e($baseUrl . '/guest-admin.php?token=' . $token) ?>
+                        </code>
+                        <button class="btn btn-sm btn-outline-warning flex-shrink-0" onclick="copyText('aUrl',this)">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
-</div>
 
-<!-- Statistik -->
-<div class="row g-3 mb-4">
-    <div class="col-4">
-        <div class="card border-0 shadow-sm text-center p-3">
-            <div class="fs-3 fw-bold text-indigo"><?= $participants ?></div>
-            <div class="text-muted small">Aktive Teiln.</div>
-        </div>
-    </div>
-    <div class="col-4">
-        <div class="card border-0 shadow-sm text-center p-3">
-            <div class="fs-3 fw-bold text-indigo"><?= array_sum(array_column($cloudData, 'vote_count')) ?></div>
-            <div class="text-muted small">Stimmen</div>
-        </div>
-    </div>
-    <div class="col-4">
-        <div class="card border-0 shadow-sm text-center p-3">
-            <div class="fs-3 fw-bold text-indigo"><?= count($cloudData) ?></div>
-            <div class="text-muted small">Symbole</div>
-        </div>
-    </div>
-</div>
-
-<!-- Aktionen -->
-<div class="card border-0 shadow-sm mb-4">
-    <div class="card-header fw-semibold bg-white">Aktionen</div>
-    <div class="card-body d-flex gap-2 flex-wrap">
-        <form method="POST">
-            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-            <input type="hidden" name="token" value="<?= e($token) ?>">
-            <?php if ($session['status'] === 'active'): ?>
-            <input type="hidden" name="action" value="close">
-            <button type="submit" class="btn btn-warning"
-                    onclick="return confirm('Sitzung schließen?')">
-                <i class="bi bi-stop-circle me-1"></i>Sitzung schließen
-            </button>
-            <?php else: ?>
-            <input type="hidden" name="action" value="reopen">
-            <button type="submit" class="btn btn-success">
-                <i class="bi bi-play-circle me-1"></i>Wieder öffnen
-            </button>
-            <?php endif; ?>
-        </form>
-        <form method="POST">
-            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-            <input type="hidden" name="token" value="<?= e($token) ?>">
-            <input type="hidden" name="action" value="reset">
-            <button type="submit" class="btn btn-outline-danger"
-                    onclick="return confirm('Alle Stimmen zurücksetzen?')">
-                <i class="bi bi-arrow-counterclockwise me-1"></i>Stimmen zurücksetzen
-            </button>
-        </form>
-    </div>
-</div>
-
-<!-- Aktuelle Ergebnisse -->
-<?php if (!empty($cloudData)): ?>
-<div class="card border-0 shadow-sm">
-    <div class="card-header fw-semibold bg-white">Aktuelle Ergebnisse</div>
-    <div class="card-body">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Symbol</th>
-                        <th>Bezeichnung</th>
-                        <th class="text-end">Stimmen</th>
-                    </tr>
-                </thead>
-                <tbody>
-                <?php
-                // Bild-URL für custom Symbole nachschlagen
-                $customUrls = [];
-                foreach ($session['predefined_symbols'] as $sym) {
-                    $aid = (int)$sym['arasaac_id'];
-                    if ($aid < 0 && !empty($sym['image_url'])) $customUrls[$aid] = $sym['image_url'];
-                }
-                foreach ($cloudData as $row):
+        <!-- Ergebnisse -->
+        <?php if (!empty($cloudData)):
+            $maxVotes = max(array_column($cloudData, 'vote_count'), 1);
+            usort($cloudData, fn($a, $b) => $b['vote_count'] - $a['vote_count']);
+            $customUrls = [];
+            foreach ($session['predefined_symbols'] as $sym) {
+                $aid = (int)$sym['arasaac_id'];
+                if ($aid < 0 && !empty($sym['image_url'])) $customUrls[$aid] = $sym['image_url'];
+            }
+        ?>
+        <div class="card border-0 shadow-sm">
+            <div class="card-header fw-semibold bg-white py-2 d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-bar-chart-fill me-2 text-indigo"></i>Aktuelle Ergebnisse</span>
+                <span class="badge bg-light text-muted border"><?= count($cloudData) ?> Symbole</span>
+            </div>
+            <div class="card-body px-3 py-2">
+                <?php foreach ($cloudData as $i => $row):
                     $aid    = (int)$row['arasaac_id'];
                     $imgUrl = $customUrls[$aid] ?? WordCloudManager::ARASAAC_CDN . '/' . $aid . '/' . $aid . '_300.png';
+                    $pct    = $maxVotes > 0 ? round($row['vote_count'] / $maxVotes * 100) : 0;
+                    $rank   = $i + 1;
+                    $medals = ['🥇','🥈','🥉'];
                 ?>
-                <tr>
-                    <td><img src="<?= e($imgUrl) ?>" style="width:40px;height:40px;object-fit:contain;" alt=""></td>
-                    <td><?= e($row['label']) ?></td>
-                    <td class="text-end fw-bold"><?= $row['vote_count'] ?></td>
-                </tr>
+                <div class="result-row">
+                    <div style="min-width:28px; text-align:center; font-size:.9rem; font-weight:700; color:#9ca3af;">
+                        <?= $rank <= 3 ? $medals[$rank-1] : $rank . '.' ?>
+                    </div>
+                    <img src="<?= e($imgUrl) ?>" style="width:38px;height:38px;object-fit:contain;flex-shrink:0;" alt="">
+                    <div style="flex:1;min-width:0;">
+                        <div style="font-weight:600;font-size:.88rem;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                            <?= e($row['label']) ?>
+                        </div>
+                        <div class="result-bar-wrap mt-1">
+                            <div class="result-bar" style="width:<?= $pct ?>%;"></div>
+                        </div>
+                    </div>
+                    <div class="result-votes"><?= $row['vote_count'] ?></div>
+                </div>
                 <?php endforeach; ?>
-                </tbody>
-            </table>
+            </div>
         </div>
+        <?php else: ?>
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-4 text-muted">
+                <i class="bi bi-bar-chart display-5 d-block mb-2 opacity-25"></i>
+                Noch keine Abstimmungen.
+            </div>
+        </div>
+        <?php endif; ?>
+
+    </div>
+
+    <!-- Rechte Spalte: Stats + Aktionen -->
+    <div class="col-12 col-lg-5">
+
+        <!-- Statistik -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header fw-semibold bg-white py-2">
+                <i class="bi bi-graph-up me-2 text-indigo"></i>Statistik
+            </div>
+            <div class="card-body p-0">
+                <div class="row g-0 text-center">
+                    <div class="col-4 border-end">
+                        <div class="stat-tile">
+                            <div class="stat-num"><?= $participants ?></div>
+                            <div class="stat-lbl">Teilnehmer</div>
+                        </div>
+                    </div>
+                    <div class="col-4 border-end">
+                        <div class="stat-tile">
+                            <div class="stat-num"><?= $totalVotes ?></div>
+                            <div class="stat-lbl">Stimmen</div>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="stat-tile">
+                            <div class="stat-num"><?= count($cloudData) ?></div>
+                            <div class="stat-lbl">Symbole</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Aktionen -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header fw-semibold bg-white py-2">
+                <i class="bi bi-sliders me-2 text-indigo"></i>Aktionen
+            </div>
+            <div class="card-body d-flex flex-column gap-2">
+
+                <form method="POST">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                    <input type="hidden" name="token"      value="<?= e($token) ?>">
+                    <?php if ($isActive): ?>
+                    <input type="hidden" name="action" value="close">
+                    <button type="submit" class="btn btn-warning action-btn w-100"
+                            onclick="return confirm('Abstimmung schließen?')">
+                        <i class="bi bi-stop-circle me-2"></i>Abstimmung schließen
+                    </button>
+                    <?php else: ?>
+                    <input type="hidden" name="action" value="reopen">
+                    <button type="submit" class="btn btn-success action-btn w-100">
+                        <i class="bi bi-play-circle me-2"></i>Abstimmung wieder öffnen
+                    </button>
+                    <?php endif; ?>
+                </form>
+
+                <form method="POST">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                    <input type="hidden" name="token"      value="<?= e($token) ?>">
+                    <input type="hidden" name="action"     value="reset">
+                    <button type="submit" class="btn btn-outline-danger action-btn w-100"
+                            onclick="return confirm('Alle Stimmen zurücksetzen? Das kann nicht rückgängig gemacht werden.')">
+                        <i class="bi bi-arrow-counterclockwise me-2"></i>Stimmen zurücksetzen
+                    </button>
+                </form>
+
+                <hr class="my-1">
+
+                <a href="<?= e('/join.php?code=' . $session['session_code']) ?>" target="_blank"
+                   class="btn btn-outline-primary action-btn w-100">
+                    <i class="bi bi-eye me-2"></i>Live-Ansicht öffnen
+                </a>
+
+            </div>
+        </div>
+
     </div>
 </div>
-<?php endif; ?>
 
 <?php endif; ?>
 </div>
@@ -243,8 +333,9 @@ function copyText(id, btn) {
     const text = document.getElementById(id).textContent.trim();
     navigator.clipboard.writeText(text).then(() => {
         const orig = btn.innerHTML;
-        btn.innerHTML = '<i class="bi bi-check me-1"></i>Kopiert!';
-        setTimeout(() => { btn.innerHTML = orig; }, 1800);
+        btn.innerHTML = '<i class="bi bi-check"></i>';
+        btn.classList.add('btn-success');
+        setTimeout(() => { btn.innerHTML = orig; btn.classList.remove('btn-success'); }, 1800);
     }).catch(() => { prompt('Manuell kopieren:', text); });
 }
 </script>

@@ -16,6 +16,18 @@ function datetimeLocalVal(?string $dbDatetime): string
     return substr(str_replace(' ', 'T', $dbDatetime), 0, 16);
 }
 
+/** Stunden als "X Tage Y Stunden" ausgeben */
+function fmtHours(int $hours): string
+{
+    if ($hours <= 0) return '0 Stunden';
+    $d = intdiv($hours, 24);
+    $h = $hours % 24;
+    $parts = [];
+    if ($d > 0) $parts[] = $d . ' Tag' . ($d !== 1 ? 'e' : '');
+    if ($h > 0) $parts[] = $h . ' Stunde' . ($h !== 1 ? 'n' : '');
+    return implode(' ', $parts);
+}
+
 /** POST-Wert trimmen */
 function post(string $key, string $default = ''): string
 {
