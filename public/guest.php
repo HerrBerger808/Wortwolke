@@ -218,11 +218,15 @@ $baseUrl = 'https://' . $host;
         $defaultDm = $mgr->getSetting('cloud_display_mode', 'cloud');
         if (!in_array($defaultDm, ['cloud','list','umfrage'])) $defaultDm = 'cloud';
         $session = [
-            'title'              => trim($_POST['title'] ?? ''),
-            'mode'               => $_POST['mode'] ?? 'both',
-            'display_mode'       => $_POST['display_mode'] ?? $defaultDm,
-            'max_symbols'        => max(0, (int)($_POST['max_symbols'] ?? 0)),
-            'predefined_symbols' => [],
+            'title'               => trim($_POST['title'] ?? ''),
+            'mode'                => $_POST['mode'] ?? 'both',
+            'display_mode'        => $_POST['display_mode'] ?? $defaultDm,
+            'max_symbols'         => max(0, (int)($_POST['max_symbols'] ?? 0)),
+            'predefined_symbols'  => [],
+            'results_visibility'  => $_POST['results_visibility'] ?? 'immediate',
+            'results_visible_at'  => null,
+            'closes_at'           => !empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])
+                                        ? $_POST['closes_at'] : null,
         ];
         $hideImageUpload = true;
         include __DIR__ . '/admin/_session_form.php';

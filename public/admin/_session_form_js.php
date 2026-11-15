@@ -63,11 +63,11 @@ function runSearch(q) {
 }
 
 // ---- Eigenes Bild hochladen ----
-document.getElementById('symUploadBtn').addEventListener('click', function () {
+document.getElementById('symUploadBtn')?.addEventListener('click', function () {
     document.getElementById('symUploadInput').click();
 });
 
-document.getElementById('symUploadInput').addEventListener('change', function () {
+document.getElementById('symUploadInput')?.addEventListener('change', function () {
     const file = this.files[0];
     if (!file) return;
 
