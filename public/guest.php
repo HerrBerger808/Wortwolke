@@ -24,6 +24,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
         if (!in_array($mode, ['symbols', 'search', 'both'])) $mode = 'both';
         if (!in_array($displayMode, ['cloud', 'list', 'umfrage'])) $displayMode = 'cloud';
 
+        $resultsVisibility = $_POST['results_visibility'] ?? 'immediate';
+        if (!in_array($resultsVisibility, ['immediate','manual','scheduled'])) $resultsVisibility = 'immediate';
+        $resultsVisibleAt = null;
+        if ($resultsVisibility === 'scheduled' && !empty($_POST['results_visible_at'])) {
+            $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['results_visible_at']);
+            if ($dt) $resultsVisibleAt = $dt->format('Y-m-d H:i:s');
+        }
+        $closesAt = null;
+        if (!empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])) {
+            $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['closes_at']);
+            if ($dt) $closesAt = $dt->format('Y-m-d H:i:s');
+        }
+
         $symbols = [];
         if ($mode !== 'search') {
             $ids    = $_POST['symbol_id']    ?? [];
@@ -50,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
         }
 
         if (empty($errors)) {
-            $result  = $mgr->createGuestSession($title, $mode, $symbols, $guestHours, $displayMode, $maxSymbols);
+            $result  = $mgr->createGuestSession($title, $mode, $symbols, $guestHours, $displayMode, $maxSymbols, $resultsVisibility, $resultsVisibleAt, $closesAt);
             $created = $result;
         }
     }

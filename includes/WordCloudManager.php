@@ -103,7 +103,7 @@ class WordCloudManager
         return ['id' => (int) $this->db->lastInsertId(), 'code' => $code];
     }
 
-    public function createGuestSession(string $title, string $mode, array $symbols, int $hours, string $displayMode = 'cloud', int $maxSymbols = 0): array
+    public function createGuestSession(string $title, string $mode, array $symbols, int $hours, string $displayMode = 'cloud', int $maxSymbols = 0, string $resultsVisibility = 'immediate', ?string $resultsVisibleAt = null, ?string $closesAt = null): array
     {
         $symbols     = array_slice($symbols, 0, self::MAX_SYMBOLS_ABS);
         $code        = $this->generateCode();
@@ -113,8 +113,8 @@ class WordCloudManager
 
         $stmt = $this->db->prepare(
             "INSERT INTO wordcloud_sessions
-                (session_code, title, mode, predefined_symbols, is_guest, guest_admin_token, expires_at, display_mode, max_symbols)
-             VALUES (:code, :title, :mode, :sym, 1, :tok, :exp, :dm, :ms)"
+                (session_code, title, mode, predefined_symbols, is_guest, guest_admin_token, expires_at, display_mode, max_symbols, results_visibility, results_visible_at, closes_at)
+             VALUES (:code, :title, :mode, :sym, 1, :tok, :exp, :dm, :ms, :rv, :rva, :ca)"
         );
         $stmt->execute([
             ':code'  => $code,
@@ -125,9 +125,27 @@ class WordCloudManager
             ':exp'   => $expires,
             ':dm'    => $displayMode,
             ':ms'    => max(0, $maxSymbols),
+            ':rv'    => in_array($resultsVisibility, ['immediate','manual','scheduled']) ? $resultsVisibility : 'immediate',
+            ':rva'   => $resultsVisibility === 'scheduled' ? $resultsVisibleAt : null,
+            ':ca'    => $closesAt,
         ]);
 
         return ['id' => (int) $this->db->lastInsertId(), 'code' => $code, 'token' => $token];
+    }
+
+    public function updateGuestSessionSettings(int $id, string $resultsVisibility, ?string $resultsVisibleAt, ?string $closesAt): void
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE wordcloud_sessions
+             SET results_visibility = :rv, results_visible_at = :rva, closes_at = :ca
+             WHERE id = :id"
+        );
+        $stmt->execute([
+            ':rv'  => in_array($resultsVisibility, ['immediate','manual','scheduled']) ? $resultsVisibility : 'immediate',
+            ':rva' => $resultsVisibility === 'scheduled' ? $resultsVisibleAt : null,
+            ':ca'  => $closesAt,
+            ':id'  => $id,
+        ]);
     }
 
     public function updateSession(int $id, string $title, string $mode, array $symbols, string $displayMode = 'cloud', int $maxSymbols = 0, string $resultsVisibility = 'immediate', ?string $resultsVisibleAt = null, ?string $closesAt = null): bool

@@ -25,15 +25,33 @@ if ($session && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $flash = '<div class="alert alert-danger">Sicherheitsfehler.</div>';
     } else {
         $action = $_POST['action'] ?? '';
-        match ($action) {
-            'close'  => $mgr->closeSession((int)$session['id']),
-            'reopen' => $mgr->reopenSession((int)$session['id']),
-            'reset'  => $mgr->resetVotes((int)$session['id']),
-            default  => null,
-        };
-        if ($action) {
-            header('Location: /guest-admin.php?token=' . urlencode($token));
-            exit;
+        if ($action === 'edit_settings') {
+            $rv = $_POST['results_visibility'] ?? 'immediate';
+            if (!in_array($rv, ['immediate','manual','scheduled'])) $rv = 'immediate';
+            $rva = null;
+            if ($rv === 'scheduled' && !empty($_POST['results_visible_at'])) {
+                $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['results_visible_at']);
+                if ($dt) $rva = $dt->format('Y-m-d H:i:s');
+            }
+            $ca = null;
+            if (!empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])) {
+                $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['closes_at']);
+                if ($dt) $ca = $dt->format('Y-m-d H:i:s');
+            }
+            $mgr->updateGuestSessionSettings((int)$session['id'], $rv, $rva, $ca);
+            $flash = '<div class="alert alert-success">Einstellungen gespeichert.</div>';
+            $session = $mgr->getSessionByGuestToken($token);
+        } else {
+            match ($action) {
+                'close'  => $mgr->closeSession((int)$session['id']),
+                'reopen' => $mgr->reopenSession((int)$session['id']),
+                'reset'  => $mgr->resetVotes((int)$session['id']),
+                default  => null,
+            };
+            if ($action) {
+                header('Location: /guest-admin.php?token=' . urlencode($token));
+                exit;
+            }
         }
     }
     $session = $mgr->getSessionByGuestToken($token);
@@ -278,7 +296,7 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
         </div>
 
         <!-- Aktionen -->
-        <div class="card border-0 shadow-sm">
+        <div class="card border-0 shadow-sm mb-4">
             <div class="card-header fw-semibold bg-white py-2">
                 <i class="bi bi-sliders me-2 text-indigo"></i>Aktionen
             </div>
@@ -321,6 +339,71 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
             </div>
         </div>
 
+        <!-- Einstellungen bearbeiten -->
+        <?php
+        $curVis    = $session['results_visibility'] ?? 'immediate';
+        if (!in_array($curVis, ['immediate','manual','scheduled'])) $curVis = 'immediate';
+        $hasCA     = !empty($session['closes_at']);
+        ?>
+        <div class="card border-0 shadow-sm">
+            <div class="card-header fw-semibold bg-white py-2">
+                <i class="bi bi-clock-history me-2 text-warning"></i>Einstellungen
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                    <input type="hidden" name="token"      value="<?= e($token) ?>">
+                    <input type="hidden" name="action"     value="edit_settings">
+
+                    <label class="form-label fw-semibold small">Ergebnisse sichtbar für Teilnehmer</label>
+                    <?php
+                    $visOpts = [
+                        'immediate' => ['Sofort',        'Ab dem ersten Klick sichtbar.'],
+                        'manual'    => ['Nach Freigabe', 'Manuell freigeben.'],
+                        'scheduled' => ['Ab Datum',      'Automatisch ab einem Zeitpunkt.'],
+                    ];
+                    foreach ($visOpts as $val => [$lbl, $desc]):
+                    ?>
+                    <label class="d-flex align-items-start gap-2 mb-2 cursor-pointer">
+                        <input type="radio" name="results_visibility" value="<?= $val ?>"
+                               class="mt-1 flex-shrink-0 ga-rv-radio"
+                               <?= ($curVis === $val) ? 'checked' : '' ?>>
+                        <div>
+                            <div class="fw-semibold small"><?= $lbl ?></div>
+                            <small class="text-muted"><?= $desc ?></small>
+                        </div>
+                    </label>
+                    <?php endforeach; ?>
+
+                    <div id="gaRvaDiv" class="mt-1 mb-3<?= $curVis !== 'scheduled' ? ' d-none' : '' ?>">
+                        <label class="form-label small fw-semibold mb-1">Zeitpunkt</label>
+                        <input type="datetime-local" name="results_visible_at" class="form-control form-control-sm"
+                               value="<?= e(datetimeLocalVal($session['results_visible_at'] ?? null)) ?>">
+                    </div>
+
+                    <hr class="my-3">
+
+                    <label class="form-label fw-semibold small">Abstimmung automatisch schließen</label>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="gaClosesAtEnabled"
+                               name="closes_at_enabled" value="1" <?= $hasCA ? 'checked' : '' ?>>
+                        <label class="form-check-label small" for="gaClosesAtEnabled">
+                            Zu einem bestimmten Zeitpunkt schließen
+                        </label>
+                    </div>
+                    <div id="gaClosesAtDiv"<?= !$hasCA ? ' class="d-none"' : '' ?>>
+                        <input type="datetime-local" name="closes_at" class="form-control form-control-sm"
+                               value="<?= e(datetimeLocalVal($session['closes_at'] ?? null)) ?>">
+                        <div class="text-muted small mt-1">Die Abstimmung schließt sich automatisch.</div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-sm w-100 mt-3">
+                        <i class="bi bi-save me-1"></i>Speichern
+                    </button>
+                </form>
+            </div>
+        </div>
+
     </div>
 </div>
 
@@ -337,6 +420,19 @@ function copyText(id, btn) {
         btn.classList.add('btn-success');
         setTimeout(() => { btn.innerHTML = orig; btn.classList.remove('btn-success'); }, 1800);
     }).catch(() => { prompt('Manuell kopieren:', text); });
+}
+
+// Einstellungen: Show/hide datetime pickers
+document.querySelectorAll('.ga-rv-radio').forEach(r => {
+    r.addEventListener('change', () => {
+        document.getElementById('gaRvaDiv').classList.toggle('d-none', r.value !== 'scheduled');
+    });
+});
+const gaCACheck = document.getElementById('gaClosesAtEnabled');
+if (gaCACheck) {
+    gaCACheck.addEventListener('change', () => {
+        document.getElementById('gaClosesAtDiv').classList.toggle('d-none', !gaCACheck.checked);
+    });
 }
 </script>
 </body>
