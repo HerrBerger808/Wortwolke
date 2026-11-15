@@ -21,11 +21,12 @@ if (!$session) {
     jsonResponse(['error' => 'Sitzung nicht gefunden'], 404);
 }
 
-$items        = $mgr->getCloudData($sessionId);
-$myVotes      = (WordCloudManager::isValidToken($token))
-                ? $mgr->getParticipantVotes($sessionId, $token)
-                : [];
-$participants = $mgr->activeParticipants($sessionId);
+$resultsVisible = $mgr->areResultsVisible($session);
+$items          = $resultsVisible ? $mgr->getCloudData($sessionId) : [];
+$myVotes        = (WordCloudManager::isValidToken($token))
+                  ? $mgr->getParticipantVotes($sessionId, $token)
+                  : [];
+$participants   = $mgr->activeParticipants($sessionId);
 
 // Bild-URLs für eigene Symbole (negative IDs) nachschlagen
 $customUrls = [];
@@ -44,8 +45,9 @@ foreach ($items as &$item) {
 unset($item);
 
 jsonResponse([
-    'status'       => $session['status'],
-    'items'        => $items,
-    'my_votes'     => $myVotes,
-    'participants' => $participants,
+    'status'          => $session['status'],
+    'results_visible' => $resultsVisible,
+    'items'           => $items,
+    'my_votes'        => $myVotes,
+    'participants'    => $participants,
 ]);

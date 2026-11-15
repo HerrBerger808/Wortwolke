@@ -43,19 +43,49 @@ class WordCloudManager
         )->execute([':k' => $key, ':v' => $value]);
     }
 
+    public function areResultsVisible(array $session): bool
+    {
+        $vis = $session['results_visibility'] ?? 'immediate';
+        if ($vis === 'immediate') return true;
+        if ($vis === 'manual')    return false;
+        if ($vis === 'scheduled') {
+            $at = $session['results_visible_at'] ?? null;
+            return $at !== null && $at <= date('Y-m-d H:i:s');
+        }
+        return true;
+    }
+
+    public function releaseResults(int $id): void
+    {
+        $this->db->prepare(
+            "UPDATE wordcloud_sessions SET results_visibility = 'immediate' WHERE id = :id"
+        )->execute([':id' => $id]);
+    }
+
+    public function cleanupAutoCloseSessions(): void
+    {
+        try {
+            $now = date('Y-m-d H:i:s');
+            $this->db->prepare(
+                "UPDATE wordcloud_sessions SET status = 'closed'
+                 WHERE status = 'active' AND closes_at IS NOT NULL AND closes_at < :now"
+            )->execute([':now' => $now]);
+        } catch (\Throwable $e) {}
+    }
+
     // =========================================================
     // Sitzungen
     // =========================================================
 
-    public function createSession(string $title, string $mode, array $symbols, ?int $createdBy = null, string $displayMode = 'cloud', int $maxSymbols = 0): array
+    public function createSession(string $title, string $mode, array $symbols, ?int $createdBy = null, string $displayMode = 'cloud', int $maxSymbols = 0, string $resultsVisibility = 'immediate', ?string $resultsVisibleAt = null, ?string $closesAt = null): array
     {
         $symbols     = array_slice($symbols, 0, self::MAX_SYMBOLS_ABS);
         $code        = $this->generateCode();
         $displayMode = in_array($displayMode, ['cloud','list','umfrage']) ? $displayMode : 'cloud';
 
         $stmt = $this->db->prepare(
-            "INSERT INTO wordcloud_sessions (session_code, title, mode, predefined_symbols, created_by, display_mode, max_symbols)
-             VALUES (:code, :title, :mode, :sym, :uid, :dm, :ms)"
+            "INSERT INTO wordcloud_sessions (session_code, title, mode, predefined_symbols, created_by, display_mode, max_symbols, results_visibility, results_visible_at, closes_at)
+             VALUES (:code, :title, :mode, :sym, :uid, :dm, :ms, :rv, :rva, :ca)"
         );
         $stmt->execute([
             ':code'  => $code,
@@ -65,6 +95,9 @@ class WordCloudManager
             ':uid'   => $createdBy ?: null,
             ':dm'    => $displayMode,
             ':ms'    => max(0, $maxSymbols),
+            ':rv'    => in_array($resultsVisibility, ['immediate','manual','scheduled']) ? $resultsVisibility : 'immediate',
+            ':rva'   => $resultsVisibility === 'scheduled' ? $resultsVisibleAt : null,
+            ':ca'    => $closesAt,
         ]);
 
         return ['id' => (int) $this->db->lastInsertId(), 'code' => $code];
@@ -97,7 +130,7 @@ class WordCloudManager
         return ['id' => (int) $this->db->lastInsertId(), 'code' => $code, 'token' => $token];
     }
 
-    public function updateSession(int $id, string $title, string $mode, array $symbols, string $displayMode = 'cloud', int $maxSymbols = 0): bool
+    public function updateSession(int $id, string $title, string $mode, array $symbols, string $displayMode = 'cloud', int $maxSymbols = 0, string $resultsVisibility = 'immediate', ?string $resultsVisibleAt = null, ?string $closesAt = null): bool
     {
         // Vorherige Custom-Images merken, um Waisen zu löschen
         $old       = $this->getSession($id);
@@ -107,7 +140,8 @@ class WordCloudManager
         $displayMode = in_array($displayMode, ['cloud','list','umfrage']) ? $displayMode : 'cloud';
         $stmt        = $this->db->prepare(
             "UPDATE wordcloud_sessions
-             SET title = :title, mode = :mode, predefined_symbols = :sym, display_mode = :dm, max_symbols = :ms
+             SET title = :title, mode = :mode, predefined_symbols = :sym, display_mode = :dm, max_symbols = :ms,
+                 results_visibility = :rv, results_visible_at = :rva, closes_at = :ca
              WHERE id = :id"
         );
         $result = $stmt->execute([
@@ -116,6 +150,9 @@ class WordCloudManager
             ':sym'   => empty($symbols) ? null : json_encode($symbols, JSON_UNESCAPED_UNICODE),
             ':dm'    => $displayMode,
             ':ms'    => max(0, $maxSymbols),
+            ':rv'    => in_array($resultsVisibility, ['immediate','manual','scheduled']) ? $resultsVisibility : 'immediate',
+            ':rva'   => $resultsVisibility === 'scheduled' ? $resultsVisibleAt : null,
+            ':ca'    => $closesAt,
             ':id'    => $id,
         ]);
 

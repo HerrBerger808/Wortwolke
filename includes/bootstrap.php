@@ -41,7 +41,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // Auto-migrate: Tabellen anlegen + migrieren (idempotent, einmal pro Schema-Version)
-define('SCHEMA_VERSION', 6);
+define('SCHEMA_VERSION', 7);
 if (DB::isConfigured() && (($_SESSION['schema_v'] ?? 0) < SCHEMA_VERSION)) {
     try {
         DB::createSchema();
@@ -55,5 +55,13 @@ if (DB::isConfigured() && (!isset($_SESSION['guest_cleanup']) || $_SESSION['gues
     try {
         (new WordCloudManager())->cleanupExpiredGuestSessions();
         $_SESSION['guest_cleanup'] = time();
+    } catch (\Throwable $e) {}
+}
+
+// Automatisches Schließen: Sitzungen mit closes_at < jetzt schließen (max. 1× pro Minute)
+if (DB::isConfigured() && (!isset($_SESSION['auto_close']) || $_SESSION['auto_close'] < time() - 60)) {
+    try {
+        (new WordCloudManager())->cleanupAutoCloseSessions();
+        $_SESSION['auto_close'] = time();
     } catch (\Throwable $e) {}
 }

@@ -86,6 +86,66 @@
         </div>
     </div>
 
+    <!-- Zeitsteuerung & Ergebnisse -->
+    <div class="col-12 col-lg-5">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header fw-semibold bg-white">
+                <i class="bi bi-clock-history me-2 text-warning"></i>Zeitsteuerung &amp; Ergebnisse
+            </div>
+            <div class="card-body">
+
+                <label class="form-label fw-semibold">Ergebnisse sichtbar für Teilnehmer</label>
+                <?php
+                $curVis = $session['results_visibility'] ?? 'immediate';
+                if (!in_array($curVis, ['immediate','manual','scheduled'])) $curVis = 'immediate';
+                $visOpts = [
+                    'immediate' => ['Sofort',         'Ergebnisse sind ab dem ersten Klick sichtbar.'],
+                    'manual'    => ['Nach Freigabe',  'Admin gibt die Ergebnisse manuell frei.'],
+                    'scheduled' => ['Ab Datum',       'Ergebnisse erscheinen automatisch ab dem eingestellten Zeitpunkt.'],
+                ];
+                foreach ($visOpts as $val => [$lbl, $desc]):
+                ?>
+                <label class="d-flex align-items-start gap-2 mb-2 cursor-pointer">
+                    <input type="radio" name="results_visibility" value="<?= $val ?>"
+                           class="mt-1 flex-shrink-0 results-vis-radio"
+                           <?= ($curVis === $val) ? 'checked' : '' ?>>
+                    <div>
+                        <div class="fw-semibold small"><?= $lbl ?></div>
+                        <small class="text-muted"><?= $desc ?></small>
+                    </div>
+                </label>
+                <?php endforeach; ?>
+
+                <div id="resultsVisibleAtDiv" class="mt-1 mb-3<?= $curVis !== 'scheduled' ? ' d-none' : '' ?>">
+                    <label class="form-label small fw-semibold mb-1">Zeitpunkt</label>
+                    <input type="datetime-local" name="results_visible_at" class="form-control form-control-sm"
+                           value="<?= e(datetimeLocalVal($session['results_visible_at'] ?? null)) ?>">
+                </div>
+
+                <hr class="my-3">
+
+                <label class="form-label fw-semibold">Abstimmung automatisch schließen</label>
+                <?php $hasClosesAt = !empty($session['closes_at']); ?>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="closesAtEnabled"
+                           name="closes_at_enabled" value="1"
+                           <?= $hasClosesAt ? 'checked' : '' ?>>
+                    <label class="form-check-label small" for="closesAtEnabled">
+                        Sitzung zu einem bestimmten Zeitpunkt schließen
+                    </label>
+                </div>
+                <div id="closesAtDiv"<?= !$hasClosesAt ? ' class="d-none"' : '' ?>>
+                    <input type="datetime-local" name="closes_at" class="form-control form-control-sm"
+                           value="<?= e(datetimeLocalVal($session['closes_at'] ?? null)) ?>">
+                    <div class="text-muted small mt-1">
+                        Die Abstimmung schließt sich automatisch zu diesem Zeitpunkt.
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
     <!-- Symbol-Picker -->
     <div class="col-12 col-lg-7" id="symbolSection">
         <div class="card border-0 shadow-sm">

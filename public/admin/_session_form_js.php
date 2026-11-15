@@ -168,4 +168,17 @@ function esc(s) {
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+// Zeitsteuerung: results_visibility → Datumseingabe ein-/ausblenden
+document.querySelectorAll('.results-vis-radio').forEach(r => {
+    r.addEventListener('change', function() {
+        const div = document.getElementById('resultsVisibleAtDiv');
+        if (div) div.classList.toggle('d-none', this.value !== 'scheduled');
+    });
+});
+// closes_at Checkbox
+document.getElementById('closesAtEnabled')?.addEventListener('change', function() {
+    const div = document.getElementById('closesAtDiv');
+    if (div) div.classList.toggle('d-none', !this.checked);
+});
 </script>

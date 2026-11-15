@@ -131,6 +131,26 @@ echo renderFlash();
                 </div>
             </div>
             <div class="card-footer bg-white border-top pt-0 pb-3 px-3">
+                <?php
+                $rv = $s['results_visibility'] ?? 'immediate';
+                if ($rv !== 'immediate'):
+                    $rvLabel = $rv === 'manual'
+                        ? 'Freigabe ausstehend'
+                        : 'Ab ' . (isset($s['results_visible_at']) ? datetimeLocalVal($s['results_visible_at']) : '?');
+                    $rvColor = $rv === 'manual' ? 'warning' : 'info';
+                ?>
+                <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                    <span class="badge bg-<?= $rvColor ?> text-dark">
+                        <i class="bi bi-eye-slash me-1"></i><?= e($rvLabel) ?>
+                    </span>
+                    <?php if ($rv === 'manual'): ?>
+                    <button class="btn btn-xs btn-success py-0 px-2" style="font-size:11px;"
+                            onclick="doAction('release_results', <?= $s['id'] ?>, '<?= e(addslashes($s['title'])) ?>')">
+                        <i class="bi bi-eye me-1"></i>Freigeben
+                    </button>
+                    <?php endif; ?>
+                </div>
+                <?php endif; ?>
                 <div class="d-flex gap-2">
                     <a href="/join.php?code=<?= urlencode($s['session_code']) ?>" target="_blank"
                        class="btn btn-sm btn-primary flex-grow-1">
@@ -159,6 +179,9 @@ echo renderFlash();
                 </div>
                 <div class="mt-2 text-muted" style="font-size:11px;">
                     <i class="bi bi-clock me-1"></i><?= fmtDateTime($s['created_at']) ?>
+                    <?php if (!empty($s['closes_at'])): ?>
+                    &nbsp;·&nbsp;<i class="bi bi-stop-circle me-1"></i>Schließt: <?= fmtDateTime($s['closes_at']) ?>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -261,12 +284,13 @@ let qrCurrentCode = '';
 
 function doAction(action, id, title) {
     const msgs = {
-        close:  `Sitzung "${title}" schließen?`,
-        reopen: `Sitzung "${title}" wieder öffnen?`,
-        delete: `Sitzung "${title}" und alle Stimmen dauerhaft löschen?`,
-        reset:  `Alle Stimmen der Sitzung "${title}" zurücksetzen?`,
+        close:           `Sitzung "${title}" schließen?`,
+        reopen:          `Sitzung "${title}" wieder öffnen?`,
+        delete:          `Sitzung "${title}" und alle Stimmen dauerhaft löschen?`,
+        reset:           `Alle Stimmen der Sitzung "${title}" zurücksetzen?`,
+        release_results: null,
     };
-    if (!confirm(msgs[action] || 'Aktion ausführen?')) return;
+    if (msgs[action] !== null && !confirm(msgs[action] || 'Aktion ausführen?')) return;
     document.getElementById('fAction').value = action;
     document.getElementById('fId').value     = id;
     document.getElementById('actionForm').submit();

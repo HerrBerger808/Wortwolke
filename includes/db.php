@@ -130,7 +130,10 @@ class DB
                 guest_admin_token  TEXT    DEFAULT NULL,
                 expires_at         TEXT    DEFAULT NULL,
                 display_mode       TEXT    NOT NULL DEFAULT 'cloud',
-                max_symbols        INTEGER NOT NULL DEFAULT 0
+                max_symbols        INTEGER NOT NULL DEFAULT 0,
+                results_visibility TEXT    NOT NULL DEFAULT 'immediate',
+                results_visible_at TEXT    DEFAULT NULL,
+                closes_at          TEXT    DEFAULT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_status      ON wordcloud_sessions(status);
             CREATE INDEX IF NOT EXISTS idx_created_by  ON wordcloud_sessions(created_by);
@@ -224,6 +227,9 @@ class DB
             'expires_at'        => "TEXT DEFAULT NULL",
             'display_mode'      => "TEXT NOT NULL DEFAULT 'cloud'",
             'max_symbols'       => "INTEGER NOT NULL DEFAULT 0",
+            'results_visibility' => "TEXT NOT NULL DEFAULT 'immediate'",
+            'results_visible_at' => "TEXT DEFAULT NULL",
+            'closes_at'          => "TEXT DEFAULT NULL",
         ];
         foreach ($add as $col => $def) {
             if (!in_array($col, $cols)) {
@@ -274,6 +280,19 @@ class DB
         if (!in_array('max_symbols', $cols)) {
             $pdo->exec("ALTER TABLE wordcloud_sessions
                 ADD COLUMN max_symbols INT NOT NULL DEFAULT 0");
+        }
+        if (!in_array('results_visibility', $cols)) {
+            $pdo->exec("ALTER TABLE wordcloud_sessions
+                ADD COLUMN results_visibility VARCHAR(20) NOT NULL DEFAULT 'immediate'");
+        }
+        if (!in_array('results_visible_at', $cols)) {
+            $pdo->exec("ALTER TABLE wordcloud_sessions
+                ADD COLUMN results_visible_at DATETIME DEFAULT NULL");
+        }
+        if (!in_array('closes_at', $cols)) {
+            $pdo->exec("ALTER TABLE wordcloud_sessions
+                ADD COLUMN closes_at DATETIME DEFAULT NULL,
+                ADD INDEX idx_closes_at (closes_at)");
         }
         $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_settings (
             setting_key   VARCHAR(64) PRIMARY KEY,

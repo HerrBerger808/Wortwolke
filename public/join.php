@@ -713,6 +713,29 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         .catch(() => alert('Verbindungsfehler beim Abstimmen.'));
     }
 
+    /* ---- Ergebnisse verborgen / sichtbar ---- */
+    function showResultsHidden() {
+        let el = document.getElementById('resultsHiddenMsg');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'resultsHiddenMsg';
+            el.className = 'cloud-empty';
+            el.innerHTML = '<i class="bi bi-eye-slash-fill" style="font-size:3.5rem;color:#a5b4fc;display:block;margin-bottom:10px;"></i>'
+                + '<div style="font-size:.95rem;font-weight:600;color:#374151;">Ergebnisse noch nicht sichtbar</div>'
+                + '<div style="font-size:.8rem;color:#9ca3af;margin-top:4px;">Die Ergebnisse werden vom Organisator freigegeben.</div>';
+            document.getElementById('cloudArea')?.appendChild(el);
+        }
+        el.style.display = '';
+        const canvas = document.getElementById('cloudCanvas');
+        if (canvas) canvas.style.display = 'none';
+    }
+    function hideResultsHidden() {
+        const el = document.getElementById('resultsHiddenMsg');
+        if (el) el.style.display = 'none';
+        const canvas = document.getElementById('cloudCanvas');
+        if (canvas) canvas.style.display = '';
+    }
+
     /* ---- Polling ---- */
     function pollCloud() {
         fetch('/api/data.php?session_id=' + SESSION_ID + '&token=' + encodeURIComponent(token))
@@ -720,8 +743,13 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
             .then(data => {
                 if (data.status === 'closed') { location.reload(); return; }
                 myVotes = new Set((data.my_votes || []).map(Number));
-                lastCloudItems = data.items || [];
-                renderCloud(lastCloudItems);
+                if (data.results_visible === false) {
+                    showResultsHidden();
+                } else {
+                    hideResultsHidden();
+                    lastCloudItems = data.items || [];
+                    renderCloud(lastCloudItems);
+                }
                 updateVoteUI();
                 updateLive(data.participants || 0);
                 const el = document.getElementById('lastUpdate');

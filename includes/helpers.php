@@ -9,6 +9,13 @@ function e(string $s): string
     return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/** DB-Datetime ('Y-m-d H:i:s') → HTML datetime-local value ('Y-m-dTH:i') */
+function datetimeLocalVal(?string $dbDatetime): string
+{
+    if (!$dbDatetime) return '';
+    return substr(str_replace(' ', 'T', $dbDatetime), 0, 16);
+}
+
 /** POST-Wert trimmen */
 function post(string $key, string $default = ''): string
 {

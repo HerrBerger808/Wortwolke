@@ -7,7 +7,7 @@ Auth::requireCsrf();
 $action = post('action');
 $id     = (int) post('id');
 
-if (!$id || !in_array($action, ['close','reopen','delete','reset'], true)) {
+if (!$id || !in_array($action, ['close','reopen','delete','reset','release_results'], true)) {
     setFlash('danger', 'Ungültige Anfrage.');
     header('Location: /admin/');
     exit;
@@ -39,11 +39,12 @@ if (!Auth::isAdmin()) {
 $title = $session['title'];
 
 match ($action) {
-    'close'  => [$mgr->closeSession($id),   setFlash('success', 'Sitzung "' . $title . '" geschlossen.')],
-    'reopen' => [$mgr->reopenSession($id),  setFlash('success', 'Sitzung "' . $title . '" wieder geöffnet.')],
-    'delete' => [$mgr->deleteSession($id),  setFlash('success', 'Sitzung "' . $title . '" gelöscht.')],
-    'reset'  => [$mgr->resetVotes($id),     setFlash('success', 'Stimmen der Sitzung "' . $title . '" zurueckgesetzt.')],
-    default  => null,
+    'close'           => [$mgr->closeSession($id),    setFlash('success', 'Sitzung "' . $title . '" geschlossen.')],
+    'reopen'          => [$mgr->reopenSession($id),   setFlash('success', 'Sitzung "' . $title . '" wieder geöffnet.')],
+    'delete'          => [$mgr->deleteSession($id),   setFlash('success', 'Sitzung "' . $title . '" gelöscht.')],
+    'reset'           => [$mgr->resetVotes($id),      setFlash('success', 'Stimmen der Sitzung "' . $title . '" zurückgesetzt.')],
+    'release_results' => [$mgr->releaseResults($id),  setFlash('success', 'Ergebnisse für "' . $title . '" freigegeben.')],
+    default           => null,
 };
 
 header('Location: /admin/');
