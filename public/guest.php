@@ -211,6 +211,7 @@ $baseUrl = 'https://' . $host;
             'max_symbols'        => max(0, (int)($_POST['max_symbols'] ?? 0)),
             'predefined_symbols' => [],
         ];
+        $hideImageUpload = true;
         include __DIR__ . '/admin/_session_form.php';
         ?>
 
@@ -221,13 +222,6 @@ $baseUrl = 'https://' . $host;
             <a href="/" class="btn btn-outline-secondary btn-lg">Abbrechen</a>
         </div>
     </form>
-
-    <?php
-    // Upload-Button im Gast-Formular verstecken (kein Bild-Upload für Gäste)
-    ?>
-    <style>#symUploadBtn, #symUploadInput, #symUploadStatus,
-           label[for="symUploadInput"] { display:none !important; }
-    </style>
 
     <?php include __DIR__ . '/admin/_session_form_js.php'; ?>
 

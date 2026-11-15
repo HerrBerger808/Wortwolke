@@ -175,7 +175,8 @@
                 </div>
                 <div id="symResults" class="sym-results mb-3"></div>
 
-                <!-- Eigenes Bild hochladen -->
+                <!-- Eigenes Bild hochladen (nur für Admin, nicht für Gäste) -->
+                <?php if (empty($hideImageUpload)): ?>
                 <div class="mb-3 pb-3 border-bottom">
                     <label class="form-label fw-semibold">Oder eigenes Bild hochladen</label>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -190,6 +191,7 @@
                         JPG, PNG, GIF oder WEBP · max. 5 MB · wird auf max. 200 px Breite skaliert
                     </div>
                 </div>
+                <?php endif; ?>
 
                 <!-- Auswahl -->
                 <div class="d-flex justify-content-between align-items-center mb-1">
