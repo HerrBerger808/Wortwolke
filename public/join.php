@@ -289,12 +289,11 @@ $presetsJson = $session
                 max-height:85vh;overflow-y:auto;"
          onclick="event.stopPropagation()">
         <h5 style="font-weight:700;margin-bottom:4px;">
-            <i class="bi bi-info-circle-fill text-primary me-2"></i>ARASAAC-Symbole
+            <i class="bi bi-info-circle-fill text-primary me-2"></i>BildWort-Symbole
         </h5>
         <p style="font-size:13px;color:#6b7280;margin-bottom:16px;">
-            Piktogramme von <a href="https://arasaac.org" target="_blank" rel="noopener">ARASAAC</a>
+            Piktogramme von <a href="https://symbole.urff.app" target="_blank" rel="noopener">BildWort</a>
             unter <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.
-            Autor: Sergio Palao · © Government of Aragón (Spain)
         </p>
         <div id="arasaacClosedList" style="display:flex;flex-wrap:wrap;gap:12px;"></div>
         <button onclick="document.getElementById('arasaacModalClosed').style.display='none'"
@@ -548,15 +547,14 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                 max-height:85vh;overflow-y:auto;"
          onclick="event.stopPropagation()">
         <h5 style="font-weight:700;margin-bottom:4px;">
-            <i class="bi bi-info-circle-fill text-primary me-2"></i>ARASAAC-Symbole
+            <i class="bi bi-info-circle-fill text-primary me-2"></i>BildWort-Symbole
         </h5>
         <p style="font-size:13px;color:#6b7280;margin-bottom:16px;">
             Die Piktogramme stammen von
-            <a href="https://arasaac.org" target="_blank" rel="noopener">ARASAAC</a>
-            (Aragonese Portal of Augmentative and Alternative Communication) und werden unter der Lizenz
+            <a href="https://symbole.urff.app" target="_blank" rel="noopener">BildWort</a>
+            und werden unter der Lizenz
             <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">
-                CC BY-NC-SA 4.0</a> bereitgestellt.<br>
-            Autor: Sergio Palao · © Government of Aragón (Spain)
+                CC BY-NC-SA 4.0</a> bereitgestellt.
         </p>
         <div id="arasaacSymbolList" style="display:flex;flex-wrap:wrap;gap:12px;"></div>
         <button onclick="document.getElementById('arasaacModal').style.display='none'"

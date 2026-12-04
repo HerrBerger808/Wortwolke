@@ -6,7 +6,7 @@ class WordCloudManager
 {
     const MAX_SYMBOLS     = 20;
     const MAX_SYMBOLS_ABS = 50;
-    const ARASAAC_API   = 'https://api.arasaac.org/api/pictograms';
+    const ARASAAC_API   = 'https://symbole.urff.app/api/v1';
     const ARASAAC_CDN   = 'https://symbole.urff.app';
 
     private PDO $db;
@@ -442,8 +442,7 @@ class WordCloudManager
 
     public function searchArasaac(string $query, string $lang = 'de'): array
     {
-        $lang = preg_replace('/[^a-z]/', '', strtolower($lang)) ?: 'de';
-        $url  = self::ARASAAC_API . '/' . $lang . '/search/' . rawurlencode($query);
+        $url = self::ARASAAC_API . '/search?q=' . rawurlencode($query) . '&limit=30&images=origin';
 
         $ctx = stream_context_create([
             'http' => [
@@ -457,22 +456,22 @@ class WordCloudManager
         if ($raw === false) return [];
 
         $data = json_decode($raw, true);
-        if (!is_array($data)) return [];
+        if (!is_array($data) || empty($data['items'])) return [];
 
         $results = [];
-        foreach (array_slice($data, 0, 30) as $item) {
-            $id = (int) ($item['_id'] ?? 0);
+        foreach ($data['items'] as $item) {
+            $id = (int) ($item['id'] ?? 0);
             if ($id <= 0) continue;
 
-            $keywords = [];
-            foreach ($item['keywords'] ?? [] as $kw) {
-                if (!empty($kw['keyword'])) $keywords[] = $kw['keyword'];
-            }
+            $keywords = array_values(array_filter(
+                (array) ($item['keywords'] ?? []),
+                fn($k) => is_string($k) && $k !== ''
+            ));
 
             $results[] = [
                 'id'        => $id,
                 'keywords'  => $keywords,
-                'image_url' => self::imageUrl($id),
+                'image_url' => $item['imageUrl'] ?? self::imageUrl($id),
             ];
         }
         return $results;
