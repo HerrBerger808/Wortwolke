@@ -7,7 +7,7 @@ class WordCloudManager
     const MAX_SYMBOLS     = 20;
     const MAX_SYMBOLS_ABS = 50;
     const ARASAAC_API   = 'https://api.arasaac.org/api/pictograms';
-    const ARASAAC_CDN   = 'https://static.arasaac.org/pictograms';
+    const ARASAAC_CDN   = 'https://symbole.urff.app';
 
     private PDO $db;
 

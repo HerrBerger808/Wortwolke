@@ -316,7 +316,7 @@ fetch('/api/data.php?session_id=<?= (int)$session['id'] ?>')
         closedItems.forEach(item => {
             const sz     = calcSize(item.vote_count, mx);
             const imgSrc = item.image_url
-                || `https://static.arasaac.org/pictograms/${item.arasaac_id}/${item.arasaac_id}_300.png`;
+                || `https://symbole.urff.app/${item.arasaac_id}/${item.arasaac_id}_300.png`;
             const d = document.createElement('div');
             d.style.cssText = 'display:flex;flex-direction:column;align-items:center;padding:8px;';
             d.innerHTML = `<img src="${imgSrc}"
@@ -347,7 +347,7 @@ document.querySelector('[onclick*="arasaacModalClosed"]').addEventListener('clic
         seen.add(aid);
         const d = document.createElement('div');
         d.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:72px;text-align:center;';
-        d.innerHTML = `<img src="https://static.arasaac.org/pictograms/${aid}/${aid}_300.png"
+        d.innerHTML = `<img src="https://symbole.urff.app/${aid}/${aid}_300.png"
             style="width:52px;height:52px;object-fit:contain;" loading="lazy" alt="">
             <span style="font-size:10px;color:#374151;margin-top:4px;word-break:break-word;">${esc(item.label)}</span>`;
         list.appendChild(d);
@@ -574,7 +574,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     const SESSION_ID   = <?= (int)$session['id'] ?>;
     const MODE         = <?= json_encode($mode) ?>;
-    const CDN          = 'https://static.arasaac.org/pictograms';
+    const CDN          = 'https://symbole.urff.app';
     const PRESETS      = <?= $presetsJson ?>;
     const POLL_MS      = <?= defined('POLL_MS') ? (int)POLL_MS : 3000 ?>;
     const DISPLAY_MODE = <?= json_encode($displayMode) ?>;

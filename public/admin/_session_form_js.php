@@ -138,7 +138,7 @@ function renderSymbols() {
     symbols.forEach((sym, idx) => {
         const imgSrc = sym.image_url
             ? sym.image_url
-            : `https://static.arasaac.org/pictograms/${sym.id}/${sym.id}_300.png`;
+            : `https://symbole.urff.app/${sym.id}/${sym.id}_300.png`;
         const d = document.createElement('div');
         d.className = 'sym-card-admin';
         d.innerHTML = `
