@@ -28,7 +28,7 @@
                     'symbols' => ['Nur Symbole', 'images',  'primary',
                         'Admin wählt Symbole vor. Teilnehmer klicken nur auf vorgegebene Bilder.'],
                     'search'  => ['Nur Suche',   'search',  'success',
-                        'Teilnehmer suchen selbst nach ARASAAC-Symbolen und fügen sie der Wolke hinzu.'],
+                        'Teilnehmer suchen selbst nach Symbolen und fügen sie der Wolke hinzu.'],
                     'both'    => ['Beides',       'grid',    'warning',
                         'Vorgegebene Symbole und freie Suche stehen gleichzeitig zur Verfügung.'],
                 ];
@@ -155,18 +155,12 @@
             </div>
             <div class="card-body">
 
-                <!-- ARASAAC-Suche -->
-                <label class="form-label fw-semibold">ARASAAC-Symbol suchen</label>
+                <!-- BildWort-Suche -->
+                <label class="form-label fw-semibold">Symbol suchen</label>
                 <div class="input-group mb-1">
                     <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                     <input type="text" id="symSearch" class="form-control border-start-0 ps-0"
                            placeholder="z.B. essen, freude, schule …" autocomplete="off">
-                    <select id="symLang" class="form-select" style="max-width:110px;">
-                        <option value="de">🇩🇪 DE</option>
-                        <option value="en">🇬🇧 EN</option>
-                        <option value="es">🇪🇸 ES</option>
-                        <option value="fr">🇫🇷 FR</option>
-                    </select>
                 </div>
                 <div id="symHint" class="text-muted small mb-2">Mindestens 2 Zeichen eingeben.</div>
                 <div id="symSpinner" class="text-center py-2 d-none">

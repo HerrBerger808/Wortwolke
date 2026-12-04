@@ -1,7 +1,7 @@
 <?php
 /**
- * ARASAAC-Suchproxy
- * GET /api/search.php?q=essen&lang=de
+ * BildWort-Suchproxy
+ * GET /api/search.php?q=essen
  * Kein Login erforderlich.
  */
 define('APP_ROOT', dirname(__DIR__, 2));

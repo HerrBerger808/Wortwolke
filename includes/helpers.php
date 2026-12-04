@@ -74,7 +74,7 @@ function fmtDateTime(string $dt): string
 /** App-Titel (mit Fallback) */
 function appTitle(): string
 {
-    return defined('APP_TITLE') ? APP_TITLE : 'ARASAAC Wortwolke';
+    return defined('APP_TITLE') ? APP_TITLE : 'Wortwolke';
 }
 
 /** Impressum-Link (leer wenn keine URL konfiguriert) */

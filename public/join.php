@@ -274,7 +274,7 @@ $presetsJson = $session
         </button>
         <button onclick="document.getElementById('arasaacModalClosed').style.display='flex'"
                 style="background:none;border:none;font-size:12px;color:#9ca3af;cursor:pointer;">
-            © ARASAAC – Lizenz &amp; Symbole
+            © BildWort – Symbole
         </button>
         <?= $impressumLink ?>
     </div>
@@ -351,7 +351,7 @@ document.querySelector('[onclick*="arasaacModalClosed"]').addEventListener('clic
             <span style="font-size:10px;color:#374151;margin-top:4px;word-break:break-word;">${esc(item.label)}</span>`;
         list.appendChild(d);
     });
-    if (!seen.size) list.innerHTML = '<p style="color:#9ca3af;font-size:13px;">Keine ARASAAC-Symbole.</p>';
+    if (!seen.size) list.innerHTML = '<p style="color:#9ca3af;font-size:13px;">Keine Symbole.</p>';
 });
 
 function calcSize(v,mx){ const r=mx>0?v/mx:0; return {img:Math.round(60+r*80),font:Math.round(11+r*7)}; }
@@ -427,12 +427,6 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                    placeholder="Symbol suchen und zur Wolke hinzufügen …"
                    autocomplete="off" style="font-size:.95rem;">
         </div>
-        <select id="searchLang" class="form-select" style="max-width:105px;">
-            <option value="de">🇩🇪 DE</option>
-            <option value="en">🇬🇧 EN</option>
-            <option value="es">🇪🇸 ES</option>
-            <option value="fr">🇫🇷 FR</option>
-        </select>
     </div>
     <div id="searchSpinner" class="py-1 d-none">
         <div class="spinner-border spinner-border-sm text-indigo"></div>
@@ -531,8 +525,8 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         </button>
         <button onclick="document.getElementById('arasaacModal').style.display='flex'"
                 style="background:none;border:none;padding:0;font-size:11px;color:#9ca3af;cursor:pointer;"
-                title="ARASAAC-Symbole – Lizenzinfo anzeigen">
-            © ARASAAC
+                title="Symbole – Lizenzinfo anzeigen">
+            © BildWort
         </button>
         <?= $impressumLink ?>
     </div>
@@ -661,8 +655,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     function doSearch(q) {
         if (searchSpin) searchSpin.classList.remove('d-none');
-        const lang = searchLang?.value || 'de';
-        fetch('/api/search.php?q=' + encodeURIComponent(q) + '&lang=' + lang)
+        fetch('/api/search.php?q=' + encodeURIComponent(q) + '&lang=de')
             .then(r => r.json())
             .then(data => {
                 if (searchSpin) searchSpin.classList.add('d-none');
@@ -1133,7 +1126,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         };
         PRESETS.forEach(p => add(p.id, p.label));
         lastCloudItems.forEach(i => add(+i.arasaac_id, i.label));
-        if (!seen.size) list.innerHTML = '<p style="color:#9ca3af;font-size:13px;">Keine ARASAAC-Symbole in dieser Sitzung.</p>';
+        if (!seen.size) list.innerHTML = '<p style="color:#9ca3af;font-size:13px;">Keine Symbole in dieser Sitzung.</p>';
     });
 
     /* ---- PNG-Export ---- */

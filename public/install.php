@@ -1,6 +1,6 @@
 <?php
 /**
- * ARASAAC Wortwolke – Installations-Assistent
+ * Wortwolke – Installations-Assistent
  * Unterstützt MySQL/MariaDB und SQLite.
  */
 define('APP_ROOT', dirname(__DIR__));
@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
     $dbType = in_array($_POST['db_type'] ?? '', ['mysql', 'sqlite']) ? $_POST['db_type'] : 'mysql';
 
     if ($step === 2) {
-        $appTitle   = trim($_POST['app_title']  ?? 'ARASAAC Wortwolke');
+        $appTitle   = trim($_POST['app_title']  ?? 'Wortwolke');
         $adminPass  = $_POST['admin_pass']  ?? '';
         $adminPass2 = $_POST['admin_pass2'] ?? '';
 
@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Installation – ARASAAC Wortwolke</title>
+    <title>Installation – Wortwolke</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <style>
@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
 <div class="card shadow-lg border-0" style="border-radius:16px;">
     <div class="install-header">
         <i class="bi bi-chat-square-text-fill"></i>
-        <h2 class="mt-2 mb-0 fw-bold">ARASAAC Wortwolke</h2>
+        <h2 class="mt-2 mb-0 fw-bold">Wortwolke</h2>
         <p class="mb-0 opacity-75">Installations-Assistent</p>
     </div>
     <div class="card-body p-4">
@@ -233,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
             <div class="mb-3">
                 <label class="form-label small fw-semibold">Anwendungstitel</label>
                 <input type="text" name="app_title" class="form-control"
-                       value="<?= htmlspecialchars($_POST['app_title'] ?? 'ARASAAC Wortwolke') ?>">
+                       value="<?= htmlspecialchars($_POST['app_title'] ?? 'Wortwolke') ?>">
             </div>
 
             <h6 class="fw-semibold text-muted mb-2">Admin-Zugang</h6>

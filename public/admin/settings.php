@@ -85,7 +85,7 @@ echo renderFlash();
                     </label>
                     <div class="text-muted small mt-1">
                         Wenn aktiv, können Besucher unter <strong>/guest.php</strong> eigene
-                        Wortwolken anlegen (nur ARASAAC-Symbole, kein Bild-Upload).
+                        Wortwolken anlegen (nur Symbole, kein Bild-Upload).
                     </div>
                 </div>
 

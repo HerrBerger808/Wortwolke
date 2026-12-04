@@ -1,6 +1,6 @@
 <?php
 /**
- * ARASAAC Wortwolke – Konfiguration
+ * Wortwolke – Konfiguration
  *
  * Diese Datei als config.php kopieren und anpassen:
  *   cp config.example.php config.php
@@ -30,6 +30,6 @@ define('DB_CHARSET', 'utf8mb4');
 define('ADMIN_HASH', '$2y$12$BEISPIEL_HASH_HIER_ERSETZEN');
 
 // ---- Anwendung -------------------------------------------------------
-define('APP_TITLE',  'ARASAAC Wortwolke');
-define('APP_LANG',   'de');          // Standardsprache für ARASAAC-Suche
+define('APP_TITLE',  'Wortwolke');
+define('APP_LANG',   'de');          // Standardsprache
 define('POLL_MS',    3000);          // Polling-Intervall in Millisekunden

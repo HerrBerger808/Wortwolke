@@ -21,7 +21,7 @@ function syncModeVisibility() {
     document.getElementById('symbolSection').classList.toggle('dim', mode === 'search');
 }
 
-// ---- ARASAAC-Suche ----
+// ---- BildWort-Suche ----
 document.getElementById('symSearch').addEventListener('input', function () {
     clearTimeout(searchTimer);
     const q = this.value.trim();
@@ -31,13 +31,12 @@ document.getElementById('symSearch').addEventListener('input', function () {
 });
 
 function runSearch(q) {
-    const lang    = document.getElementById('symLang').value;
     const spinner = document.getElementById('symSpinner');
     const results = document.getElementById('symResults');
     spinner.classList.remove('d-none');
     results.innerHTML = '';
 
-    fetch('/api/search.php?q=' + encodeURIComponent(q) + '&lang=' + lang)
+    fetch('/api/search.php?q=' + encodeURIComponent(q) + '&lang=de')
         .then(r => r.json())
         .then(data => {
             spinner.classList.add('d-none');

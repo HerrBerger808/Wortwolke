@@ -448,7 +448,7 @@ class WordCloudManager
             'http' => [
                 'timeout'       => 8,
                 'ignore_errors' => true,
-                'header'        => "User-Agent: ARASAAC-Wortwolke/1.0\r\n",
+                'header'        => "User-Agent: Wortwolke/1.0\r\n",
             ],
         ]);
 
