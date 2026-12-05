@@ -156,6 +156,10 @@ echo renderFlash();
                        class="btn btn-sm btn-primary flex-grow-1">
                         <i class="bi bi-eye me-1"></i>Live-Ansicht
                     </a>
+                    <button class="btn btn-sm btn-outline-secondary" title="Einbetten"
+                            onclick="showEmbed('<?= e($s['session_code']) ?>', '<?= e(addslashes($s['title'])) ?>')">
+                        <i class="bi bi-code-slash"></i>
+                    </button>
                     <a href="/admin/edit.php?id=<?= $s['id'] ?>"
                        class="btn btn-sm btn-outline-secondary" title="Bearbeiten">
                         <i class="bi bi-pencil"></i>
@@ -250,6 +254,34 @@ echo renderFlash();
 </div>
 <?php endif; ?>
 
+<!-- Embed-Code Modal -->
+<div class="modal fade" id="embedModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-0 pb-0">
+                <h6 class="modal-title fw-bold"><i class="bi bi-code-slash me-2"></i>Einbetten</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <p class="text-muted small mb-3">
+                    Verwende diesen HTML-Code, um die Teilnehmerseite (Abgabe &amp; Live-Ergebnisse) in eine andere Website einzubetten.
+                </p>
+                <label class="form-label small fw-semibold">Teilnehmerseite (Abgabe &amp; Ergebnisse)</label>
+                <div class="input-group mb-1">
+                    <input type="text" id="embedCodeJoin" class="form-control form-control-sm font-monospace" readonly>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="copyEmbed('embedCodeJoin', this)">
+                        <i class="bi bi-clipboard"></i>
+                    </button>
+                </div>
+                <div class="text-muted" style="font-size:11px;" id="embedPreviewJoin"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Schließen</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- QR-Code Modal -->
 <div class="modal fade" id="qrModal" tabindex="-1">
     <div class="modal-dialog modal-sm modal-dialog-centered">
@@ -316,6 +348,23 @@ function showQr(code) {
     qr.make();
     document.getElementById('qrImg').src = qr.createDataURL(6, 0);
     new bootstrap.Modal(document.getElementById('qrModal')).show();
+}
+
+function showEmbed(code, title) {
+    const joinUrl  = location.origin + '/join.php?code=' + code + '&embed=1';
+    const iframeJoin = `<iframe src="${joinUrl}" width="100%" height="600" style="border:none;" allowfullscreen loading="lazy" title="${title}"></iframe>`;
+    document.getElementById('embedCodeJoin').value = iframeJoin;
+    document.getElementById('embedPreviewJoin').textContent = joinUrl;
+    new bootstrap.Modal(document.getElementById('embedModal')).show();
+}
+
+function copyEmbed(inputId, btn) {
+    const val = document.getElementById(inputId).value;
+    navigator.clipboard.writeText(val).then(() => {
+        const orig = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check"></i>';
+        setTimeout(() => { btn.innerHTML = orig; }, 1800);
+    }).catch(() => { prompt('Code zum Kopieren:', val); });
 }
 </script>
 

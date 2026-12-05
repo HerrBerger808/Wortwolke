@@ -194,7 +194,7 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
                         </button>
                     </div>
                 </div>
-                <div>
+                <div class="mb-3">
                     <div class="d-flex align-items-center gap-2 mb-1">
                         <span class="badge bg-warning text-dark">Admin</span>
                         <span class="text-muted small">Nur für dich – sicher aufbewahren!</span>
@@ -204,6 +204,21 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
                             <?= e($baseUrl . '/guest-admin.php?token=' . $token) ?>
                         </code>
                         <button class="btn btn-sm btn-outline-warning flex-shrink-0" onclick="copyText('aUrl',this)">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
+                </div>
+                <hr class="my-2">
+                <div class="mb-1 fw-semibold small d-flex align-items-center gap-1">
+                    <i class="bi bi-code-slash text-indigo"></i> Einbetten (iframe)
+                </div>
+                <div>
+                    <div class="text-muted small mb-1">Teilnehmerseite (Abgabe &amp; Ergebnisse)</div>
+                    <div class="d-flex gap-2 align-items-center">
+                        <code class="flex-grow-1 small text-break bg-light rounded px-2 py-1 d-block" id="gaEmbedJoin" style="font-size:11px;">
+                            &lt;iframe src="<?= e($baseUrl . '/join.php?code=' . $session['session_code'] . '&embed=1') ?>" width="100%" height="600" style="border:none;" allowfullscreen loading="lazy"&gt;&lt;/iframe&gt;
+                        </code>
+                        <button class="btn btn-sm btn-outline-secondary flex-shrink-0" onclick="copyText('gaEmbedJoin',this)">
                             <i class="bi bi-clipboard"></i>
                         </button>
                     </div>
