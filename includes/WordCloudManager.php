@@ -419,10 +419,13 @@ class WordCloudManager
 
     public function activeParticipants(int $sessionId): int
     {
+        $timeExpr = DB::getType() === 'sqlite'
+            ? "datetime('now', '-5 minutes')"
+            : "DATE_SUB(NOW(), INTERVAL 5 MINUTE)";
         $stmt = $this->db->prepare(
             "SELECT COUNT(DISTINCT participant_token) AS n
              FROM wordcloud_votes
-             WHERE session_id = :sid AND voted_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)"
+             WHERE session_id = :sid AND voted_at >= {$timeExpr}"
         );
         $stmt->execute([':sid' => $sessionId]);
         return (int) $stmt->fetchColumn();
