@@ -382,15 +382,23 @@ class WordCloudManager
             }
         }
 
-        $this->db->prepare(
-            "INSERT INTO wordcloud_votes (session_id, participant_token, arasaac_id, label)
-             VALUES (:sid, :tok, :aid, :label)"
-        )->execute([
-            ':sid'   => $sessionId,
-            ':tok'   => $token,
-            ':aid'   => $arasaacId,
-            ':label' => mb_substr($label, 0, 255),
-        ]);
+        try {
+            $this->db->prepare(
+                "INSERT INTO wordcloud_votes (session_id, participant_token, arasaac_id, label)
+                 VALUES (:sid, :tok, :aid, :label)"
+            )->execute([
+                ':sid'   => $sessionId,
+                ':tok'   => $token,
+                ':aid'   => $arasaacId,
+                ':label' => mb_substr($label, 0, 255),
+            ]);
+        } catch (\PDOException $e) {
+            // Unique constraint: concurrent click already inserted — treat as voted
+            if (str_starts_with((string) $e->getCode(), '23')) {
+                return ['success' => true, 'voted' => true];
+            }
+            throw $e;
+        }
         return ['success' => true, 'voted' => true];
     }
 
@@ -461,8 +469,8 @@ class WordCloudManager
             $imageUrl = $item['imageUrl'] ?? null;
             if (!$imageUrl) continue;
 
-            // API returns string IDs (e.g. "hund") – derive a stable numeric ID
-            $numericId = abs(crc32($stringId)) ?: 1;
+            // API returns string IDs – derive a stable numeric ID within MySQL INT range
+            $numericId = (abs(crc32($stringId)) & 0x7FFFFFFF) ?: 1;
 
             // Build keywords from dedicated array or fall back to label/description
             $keywords = [];
