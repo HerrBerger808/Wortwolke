@@ -444,16 +444,8 @@ class WordCloudManager
     {
         $url = self::ARASAAC_API . '/search?q=' . rawurlencode($query) . '&limit=30&images=origin';
 
-        $ctx = stream_context_create([
-            'http' => [
-                'timeout'       => 8,
-                'ignore_errors' => true,
-                'header'        => "User-Agent: Wortwolke/1.0\r\n",
-            ],
-        ]);
-
-        $raw = @file_get_contents($url, false, $ctx);
-        if ($raw === false) return [];
+        $raw = $this->httpGet($url);
+        if ($raw === null) return [];
 
         $data = json_decode($raw, true);
         if (!is_array($data) || empty($data['items'])) return [];
@@ -475,6 +467,40 @@ class WordCloudManager
             ];
         }
         return $results;
+    }
+
+    private function httpGet(string $url): ?string
+    {
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 8,
+                CURLOPT_USERAGENT      => 'Wortwolke/1.0',
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS      => 3,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+            ]);
+            $raw  = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            return ($raw !== false && $code === 200) ? $raw : null;
+        }
+
+        if (ini_get('allow_url_fopen')) {
+            $ctx = stream_context_create([
+                'http' => [
+                    'timeout'       => 8,
+                    'ignore_errors' => true,
+                    'header'        => "User-Agent: Wortwolke/1.0\r\n",
+                ],
+            ]);
+            $raw = @file_get_contents($url, false, $ctx);
+            return $raw !== false ? $raw : null;
+        }
+
+        return null;
     }
 
     public static function imageUrl(int $id): string
