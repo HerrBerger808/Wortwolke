@@ -256,24 +256,58 @@ echo renderFlash();
 
 <!-- Embed-Code Modal -->
 <div class="modal fade" id="embedModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header border-0 pb-0">
-                <h6 class="modal-title fw-bold"><i class="bi bi-code-slash me-2"></i>Einbetten</h6>
+                <h6 class="modal-title fw-bold"><i class="bi bi-code-slash me-2"></i>Einbetten – <span id="embedTitle"></span></h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body pt-2">
                 <p class="text-muted small mb-3">
-                    Verwende diesen HTML-Code, um die Teilnehmerseite (Abgabe &amp; Live-Ergebnisse) in eine andere Website einzubetten.
+                    Wähle den passenden iframe-Code und füge ihn in deine Website ein.
                 </p>
-                <label class="form-label small fw-semibold">Teilnehmerseite (Abgabe &amp; Ergebnisse)</label>
-                <div class="input-group mb-1">
-                    <input type="text" id="embedCodeJoin" class="form-control form-control-sm font-monospace" readonly>
-                    <button class="btn btn-sm btn-outline-secondary" onclick="copyEmbed('embedCodeJoin', this)">
-                        <i class="bi bi-clipboard"></i>
-                    </button>
+
+                <!-- Link 1: Nur Abgabe -->
+                <div class="mb-3">
+                    <div class="fw-semibold small mb-1">
+                        <i class="bi bi-pencil-square text-primary me-1"></i>Nur Abgabe
+                    </div>
+                    <div class="text-muted" style="font-size:11px;" class="mb-1">Zeigt nur das Abstimmungsformular – beim Ablauf automatisch das Ergebnis.</div>
+                    <div class="input-group mt-1">
+                        <input type="text" id="embedCodeAbgabe" class="form-control form-control-sm font-monospace" readonly>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="copyEmbed('embedCodeAbgabe', this)">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
                 </div>
-                <div class="text-muted" style="font-size:11px;" id="embedPreviewJoin"></div>
+
+                <!-- Link 2: Nur Ergebnis -->
+                <div class="mb-3">
+                    <div class="fw-semibold small mb-1">
+                        <i class="bi bi-bar-chart-fill text-success me-1"></i>Nur Ergebnis
+                    </div>
+                    <div class="text-muted" style="font-size:11px;" class="mb-1">Zeigt nur die Wortwolke live – keine Abstimmung möglich.</div>
+                    <div class="input-group mt-1">
+                        <input type="text" id="embedCodeErgebnis" class="form-control form-control-sm font-monospace" readonly>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="copyEmbed('embedCodeErgebnis', this)">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Link 3: Abgabe + Ergebnis -->
+                <div class="mb-1">
+                    <div class="fw-semibold small mb-1">
+                        <i class="bi bi-arrow-right-circle-fill text-warning me-1"></i>Abgabe → Ergebnis
+                    </div>
+                    <div class="text-muted" style="font-size:11px;" class="mb-1">Zeigt Abstimmung und Live-Wolke; wechselt automatisch zur Ergebnisansicht wenn abgelaufen.</div>
+                    <div class="input-group mt-1">
+                        <input type="text" id="embedCodeKombiniert" class="form-control form-control-sm font-monospace" readonly>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="copyEmbed('embedCodeKombiniert', this)">
+                            <i class="bi bi-clipboard"></i>
+                        </button>
+                    </div>
+                </div>
             </div>
             <div class="modal-footer border-0 pt-0">
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Schließen</button>
@@ -351,10 +385,18 @@ function showQr(code) {
 }
 
 function showEmbed(code, title) {
-    const joinUrl  = location.origin + '/join.php?code=' + code + '&embed=1';
-    const iframeJoin = `<iframe src="${joinUrl}" width="100%" height="600" style="border:none;" allowfullscreen loading="lazy" title="${title}"></iframe>`;
-    document.getElementById('embedCodeJoin').value = iframeJoin;
-    document.getElementById('embedPreviewJoin').textContent = joinUrl;
+    const base  = location.origin;
+    const esc   = s => s.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+    const t     = esc(title);
+
+    const urlAbgabe     = `${base}/join.php?code=${code}&embed=1&hidecloud=1`;
+    const urlErgebnis   = `${base}/results.php?code=${code}&embed=1`;
+    const urlKombiniert = `${base}/join.php?code=${code}&embed=1`;
+
+    document.getElementById('embedTitle').textContent = title;
+    document.getElementById('embedCodeAbgabe').value     = `<iframe src="${urlAbgabe}" width="100%" height="500" style="border:none;" allowfullscreen loading="lazy" title="${t}"></iframe>`;
+    document.getElementById('embedCodeErgebnis').value   = `<iframe src="${urlErgebnis}" width="100%" height="500" style="border:none;" allowfullscreen loading="lazy" title="${t} – Ergebnis"></iframe>`;
+    document.getElementById('embedCodeKombiniert').value = `<iframe src="${urlKombiniert}" width="100%" height="600" style="border:none;" allowfullscreen loading="lazy" title="${t}"></iframe>`;
     new bootstrap.Modal(document.getElementById('embedModal')).show();
 }
 

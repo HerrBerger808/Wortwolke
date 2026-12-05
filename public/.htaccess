@@ -12,8 +12,8 @@ ServerSignature Off
     Header always unset Server
 </IfModule>
 
-# join.php darf in iframes eingebettet werden
-<FilesMatch "^join\.php$">
+# Einbettbare Seiten dürfen in iframes verwendet werden
+<FilesMatch "^(join|results)\.php$">
     Header always unset X-Frame-Options
 </FilesMatch>
 

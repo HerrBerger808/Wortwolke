@@ -19,7 +19,8 @@ if ($session) {
     $displayMode = in_array($dm, ['cloud', 'list', 'umfrage']) ? $dm : 'cloud';
 }
 
-$embed = !empty($_GET['embed']);
+$embed     = !empty($_GET['embed']);
+$hidecloud = $embed && !empty($_GET['hidecloud']);
 
 // Presets als JSON für JS (image_url für eigene Bilder mitgeben)
 $presetsJson = $session
@@ -238,9 +239,11 @@ $presetsJson = $session
         body.embed-mode .statusbar { display: none !important; }
         body.embed-mode .presetbar { padding: 6px 10px; }
         body.embed-mode .searchbar { padding: 6px 10px; }
+        /* hidecloud: Wolke während Abstimmung ausblenden */
+        body.hidecloud-mode .cloud-area { display: none !important; }
     </style>
 </head>
-<body<?= $embed ? ' class="embed-mode"' : '' ?>>
+<body<?= $embed ? ' class="embed-mode' . ($hidecloud ? ' hidecloud-mode' : '') . '"' : '' ?>>
 
 <?php if (!$code || !$session): ?>
 <!-- Kein/Ungültiger Code -->
