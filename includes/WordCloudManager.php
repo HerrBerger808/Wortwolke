@@ -452,18 +452,30 @@ class WordCloudManager
 
         $results = [];
         foreach ($data['items'] as $item) {
-            $id = (int) ($item['id'] ?? 0);
-            if ($id <= 0) continue;
+            $stringId = (string) ($item['id'] ?? '');
+            if ($stringId === '') continue;
 
-            $keywords = array_values(array_filter(
-                (array) ($item['keywords'] ?? []),
-                fn($k) => is_string($k) && $k !== ''
-            ));
+            $imageUrl = $item['imageUrl'] ?? null;
+            if (!$imageUrl) continue;
+
+            // API returns string IDs (e.g. "hund") – derive a stable numeric ID
+            $numericId = abs(crc32($stringId)) ?: 1;
+
+            // Build keywords from dedicated array or fall back to label/description
+            $keywords = [];
+            if (!empty($item['keywords']) && is_array($item['keywords'])) {
+                $keywords = array_values(array_filter(
+                    $item['keywords'],
+                    fn($k) => is_string($k) && $k !== ''
+                ));
+            }
+            if (empty($keywords) && !empty($item['label']))       $keywords[] = $item['label'];
+            if (empty($keywords) && !empty($item['description'])) $keywords[] = $item['description'];
 
             $results[] = [
-                'id'        => $id,
+                'id'        => $numericId,
                 'keywords'  => $keywords,
-                'image_url' => $item['imageUrl'] ?? self::imageUrl($id),
+                'image_url' => $imageUrl,
             ];
         }
         return $results;
