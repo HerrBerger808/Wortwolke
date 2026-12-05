@@ -63,6 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sym = ['arasaac_id' => $rid, 'label' => $label];
                 if ($rid < 0 && preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)$#', $imageUrl)) {
                     $sym['image_url'] = $imageUrl;
+                } elseif ($rid > 0 && str_starts_with($imageUrl, 'https://')) {
+                    $sym['image_url'] = $imageUrl;
                 }
                 $symbols[] = $sym;
             }

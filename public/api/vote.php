@@ -27,5 +27,9 @@ if (!WordCloudManager::isValidToken($token)) jsonResponse(['success'=>false,'err
 if ($arasaacId === 0)                         jsonResponse(['success'=>false,'error'=>'Ungültige arasaac_id'], 400);
 if ($label === '')                           jsonResponse(['success'=>false,'error'=>'Label fehlt'], 400);
 
-$mgr = new WordCloudManager();
-jsonResponse($mgr->toggleVote($sessionId, $token, $arasaacId, $label));
+try {
+    $mgr = new WordCloudManager();
+    jsonResponse($mgr->toggleVote($sessionId, $token, $arasaacId, $label));
+} catch (\Throwable $e) {
+    jsonResponse(['success' => false, 'error' => 'Serverfehler beim Abstimmen'], 500);
+}
