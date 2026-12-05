@@ -90,9 +90,7 @@ $existingJs = json_encode(
     array_map(fn($s) => [
         'id'        => (int)$s['arasaac_id'],
         'label'     => $s['label'],
-        'image_url' => (int)$s['arasaac_id'] < 0
-            ? ($s['image_url'] ?? '')
-            : WordCloudManager::imageUrl((int)$s['arasaac_id']),
+        'image_url' => $s['image_url'] ?? '',
     ], $session['predefined_symbols']),
     JSON_UNESCAPED_UNICODE
 );
