@@ -281,10 +281,11 @@ $presetsJson = $session
         <button id="exportPngClosed" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-download me-1"></i>PNG exportieren
         </button>
-        <button onclick="document.getElementById('arasaacModalClosed').style.display='flex'"
-                style="background:none;border:none;font-size:12px;color:#9ca3af;cursor:pointer;">
-            © BildWort – Symbole
-        </button>
+        <a href="https://symbole.urff.app" target="_blank" rel="noopener"
+           style="font-size:11px;color:#9ca3af;text-decoration:none;"
+           title="Symbole von BildWort – Lizenzinfo">
+            Symbole: © <span style="text-decoration:underline;">BildWort</span>
+        </a>
         <?= $impressumLink ?>
     </div>
 </div>
@@ -301,8 +302,10 @@ $presetsJson = $session
             <i class="bi bi-info-circle-fill text-primary me-2"></i>BildWort-Symbole
         </h5>
         <p style="font-size:13px;color:#6b7280;margin-bottom:16px;">
-            Piktogramme von <a href="https://symbole.urff.app" target="_blank" rel="noopener">BildWort</a>
-            unter <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.
+            Die Piktogramme stammen von
+            <a href="https://symbole.urff.app" target="_blank" rel="noopener">BildWort (symbole.urff.app)</a>
+            und stehen unter der Lizenz
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
         </p>
         <div id="arasaacClosedList" style="display:flex;flex-wrap:wrap;gap:12px;"></div>
         <button onclick="document.getElementById('arasaacModalClosed').style.display='none'"
@@ -532,11 +535,11 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                 style="font-size:11px;display:none;" title="Ergebnis vorlesen (Text-to-Speech)">
             <i class="bi bi-volume-up me-1"></i>Vorlesen
         </button>
-        <button onclick="document.getElementById('arasaacModal').style.display='flex'"
-                style="background:none;border:none;padding:0;font-size:11px;color:#9ca3af;cursor:pointer;"
-                title="Symbole – Lizenzinfo anzeigen">
-            © BildWort
-        </button>
+        <a href="https://symbole.urff.app" target="_blank" rel="noopener"
+           style="font-size:11px;color:#9ca3af;text-decoration:none;"
+           title="Symbole von BildWort – Lizenzinfo">
+            Symbole: © <span style="text-decoration:underline;">BildWort</span>
+        </a>
         <?= $impressumLink ?>
     </div>
 </div>
@@ -554,10 +557,9 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         </h5>
         <p style="font-size:13px;color:#6b7280;margin-bottom:16px;">
             Die Piktogramme stammen von
-            <a href="https://symbole.urff.app" target="_blank" rel="noopener">BildWort</a>
-            und werden unter der Lizenz
-            <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">
-                CC BY-NC-SA 4.0</a> bereitgestellt.
+            <a href="https://symbole.urff.app" target="_blank" rel="noopener">BildWort (symbole.urff.app)</a>
+            und stehen unter der Lizenz
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
         </p>
         <div id="arasaacSymbolList" style="display:flex;flex-wrap:wrap;gap:12px;"></div>
         <button onclick="document.getElementById('arasaacModal').style.display='none'"
