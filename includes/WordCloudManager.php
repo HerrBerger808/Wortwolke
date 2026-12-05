@@ -79,7 +79,7 @@ class WordCloudManager
 
     public function createSession(string $title, string $mode, array $symbols, ?int $createdBy = null, string $displayMode = 'cloud', int $maxSymbols = 0, string $resultsVisibility = 'immediate', ?string $resultsVisibleAt = null, ?string $closesAt = null): array
     {
-        $symbols     = array_slice($symbols, 0, self::MAX_SYMBOLS_ABS);
+        $symbols     = $this->cacheSymbolImages(array_slice($symbols, 0, self::MAX_SYMBOLS_ABS));
         $code        = $this->generateCode();
         $displayMode = in_array($displayMode, ['cloud','list','umfrage']) ? $displayMode : 'cloud';
 
@@ -105,7 +105,7 @@ class WordCloudManager
 
     public function createGuestSession(string $title, string $mode, array $symbols, int $hours, string $displayMode = 'cloud', int $maxSymbols = 0, string $resultsVisibility = 'immediate', ?string $resultsVisibleAt = null, ?string $closesAt = null): array
     {
-        $symbols     = array_slice($symbols, 0, self::MAX_SYMBOLS_ABS);
+        $symbols     = $this->cacheSymbolImages(array_slice($symbols, 0, self::MAX_SYMBOLS_ABS));
         $code        = $this->generateCode();
         $token       = bin2hex(random_bytes(32));
         $expires     = date('Y-m-d H:i:s', time() + max(1, $hours) * 3600);
@@ -154,7 +154,7 @@ class WordCloudManager
         $old       = $this->getSession($id);
         $oldImages = $old ? $this->extractCustomImageUrls($old['predefined_symbols']) : [];
 
-        $symbols     = array_slice($symbols, 0, self::MAX_SYMBOLS_ABS);
+        $symbols     = $this->cacheSymbolImages(array_slice($symbols, 0, self::MAX_SYMBOLS_ABS));
         $displayMode = in_array($displayMode, ['cloud','list','umfrage']) ? $displayMode : 'cloud';
         $stmt        = $this->db->prepare(
             "UPDATE wordcloud_sessions
@@ -481,6 +481,37 @@ class WordCloudManager
         return $results;
     }
 
+    public function cacheSymbolImages(array $symbols): array
+    {
+        $cacheDir = defined('APP_ROOT') ? APP_ROOT . '/public/cache/symbols' : '';
+        if (!$cacheDir) return $symbols;
+        if (!is_dir($cacheDir)) @mkdir($cacheDir, 0755, true);
+
+        foreach ($symbols as &$sym) {
+            $url = $sym['image_url'] ?? '';
+            if (!str_starts_with($url, 'https://')) continue;
+
+            $ext      = pathinfo(parse_url($url, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION) ?: 'png';
+            $filename = hash('sha256', $url) . '.' . $ext;
+            $filepath = $cacheDir . '/' . $filename;
+            $localUrl = '/cache/symbols/' . $filename;
+
+            if (file_exists($filepath)) {
+                $sym['image_url'] = $localUrl;
+                continue;
+            }
+
+            $data = $this->httpGet($url);
+            if ($data !== null && strlen($data) > 100) {
+                if (@file_put_contents($filepath, $data) !== false) {
+                    $sym['image_url'] = $localUrl;
+                }
+            }
+        }
+        unset($sym);
+        return $symbols;
+    }
+
     private function httpGet(string $url): ?string
     {
         if (function_exists('curl_init')) {
@@ -528,8 +559,12 @@ class WordCloudManager
     {
         $urls = [];
         foreach ($symbols as $sym) {
-            if ((int)($sym['arasaac_id'] ?? 0) < 0 && !empty($sym['image_url'])) {
-                $urls[] = $sym['image_url'];
+            $url = $sym['image_url'] ?? '';
+            if (!$url) continue;
+            if ((int)($sym['arasaac_id'] ?? 0) < 0 && str_starts_with($url, '/uploads/')) {
+                $urls[] = $url;
+            } elseif (str_starts_with($url, '/cache/symbols/')) {
+                $urls[] = $url;
             }
         }
         return $urls;
@@ -555,7 +590,9 @@ class WordCloudManager
 
     private function deleteImageFile(string $imageUrl): void
     {
-        if (!preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)$#', $imageUrl)) return;
+        $allowed = preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)$#', $imageUrl)
+                || preg_match('#^/cache/symbols/[a-f0-9]{64}\.(png|jpg|webp)$#', $imageUrl);
+        if (!$allowed) return;
         $path = defined('APP_ROOT') ? APP_ROOT . '/public' . $imageUrl : '';
         if ($path && file_exists($path)) @unlink($path);
     }
