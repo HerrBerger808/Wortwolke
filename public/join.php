@@ -19,6 +19,8 @@ if ($session) {
     $displayMode = in_array($dm, ['cloud', 'list', 'umfrage']) ? $dm : 'cloud';
 }
 
+$embed = !empty($_GET['embed']);
+
 // Presets als JSON für JS (image_url für eigene Bilder mitgeben)
 $presetsJson = $session
     ? json_encode(
@@ -229,9 +231,16 @@ $presetsJson = $session
                         align-items: center; justify-content: center;
                         text-align: center; padding: 40px; }
         .static-page i { font-size: 4rem; display: block; margin-bottom: 16px; }
+
+        /* ---- Embed-Modus ---- */
+        body.embed-mode { background: #fff; }
+        body.embed-mode .topbar,
+        body.embed-mode .statusbar { display: none !important; }
+        body.embed-mode .presetbar { padding: 6px 10px; }
+        body.embed-mode .searchbar { padding: 6px 10px; }
     </style>
 </head>
-<body>
+<body<?= $embed ? ' class="embed-mode"' : '' ?>>
 
 <?php if (!$code || !$session): ?>
 <!-- Kein/Ungültiger Code -->
