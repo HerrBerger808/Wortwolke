@@ -415,11 +415,12 @@ class WordCloudManager
         return $stmt->execute([':id' => $id]);
     }
 
-    /** Alte Login-/Ratenzähler entfernen (Datensparsamkeit) */
+    /** Alte Login-/Ratenzähler und Fehlschlag-Merker entfernen */
     public function purgeOldCounters(): void
     {
         $this->db->prepare("DELETE FROM wordcloud_login_attempts WHERE last_at < :old")
             ->execute([':old' => time() - 86400]);
+        $this->purgeMissMarkers();
     }
 
     /** Abgelaufene Gastsitzungen schließen und nach Aufbewahrungsfrist löschen */
@@ -472,12 +473,29 @@ class WordCloudManager
 
     public function toggleVote(string $code, string $token, int $arasaacId): array
     {
+        // SQLite: Schreibsperre vorab holen (BEGIN IMMEDIATE). Sonst kann ein Lesen-dann-Schreiben
+        // unter gleichzeitigen Stimmen sofort mit "database is locked" scheitern, ohne zu warten.
+        if (DB::getType() !== 'sqlite') return $this->toggleVoteInner($code, $token, $arasaacId);
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            $result = $this->toggleVoteInner($code, $token, $arasaacId);
+            $this->db->exec('COMMIT');
+            return $result;
+        } catch (\Throwable $e) {
+            try { $this->db->exec('ROLLBACK'); } catch (\Throwable $ignored) {}
+            throw $e;
+        }
+    }
+
+    private function toggleVoteInner(string $code, string $token, int $arasaacId): array
+    {
         $stmt = $this->db->prepare(
             "SELECT id, status, mode, max_symbols, predefined_symbols, closes_at, is_guest, expires_at
              FROM wordcloud_sessions WHERE session_code = :code"
         );
         $stmt->execute([':code' => strtoupper($code)]);
         $session = $stmt->fetch();
+        $stmt->closeCursor();
 
         if (!$session) {
             return ['success' => false, 'voted' => false, 'error' => 'Sitzung nicht gefunden'];
@@ -689,7 +707,8 @@ class WordCloudManager
             if ($this->db->inTransaction()) $this->db->rollBack();
             error_log('Wortwolke: Symbol-Cache: ' . $e->getMessage());
         }
-        // Der Browser bekommt nur gleiche-Herkunft-URLs (lokale Kopie oder Bild-Proxy)
+        // Vorschaubilder parallel vorladen; der Browser bekommt nur gleiche-Herkunft-URLs
+        $this->prefetchRemoteImages(array_column($results, 'image_url'));
         foreach ($results as &$r) $r['image_url'] = self::publicImageUrl($r['image_url']);
         unset($r);
         return $results;
@@ -720,24 +739,114 @@ class WordCloudManager
     {
         if (!self::isRemoteSymbolUrl($url)) return null;
         if ($cached = self::cachedPathFor($url)) return $cached;
+        if (self::recentMiss($url)) return null;
+        return $this->storeImage($url, $this->httpGet($url, self::MAX_IMAGE_BYTES, 5));
+    }
 
+    /**
+     * Mehrere Bilder parallel vorladen (z.B. Vorschaubilder einer Suche), Zeitbudget gesamt.
+     * So muss der Browser danach nur noch statische Dateien laden statt vieler Proxy-Aufrufe.
+     */
+    public function prefetchRemoteImages(array $urls, float $budgetSeconds = 3.0): void
+    {
+        if (!function_exists('curl_multi_init')) return;
+        $todo = array_values(array_filter(array_unique($urls), fn($u) =>
+            self::isRemoteSymbolUrl($u) && self::cachedPathFor($u) === null && !self::recentMiss($u)));
+        if (!$todo) return;
+
+        $mh = curl_multi_init();
+        if (defined('CURLMOPT_MAX_HOST_CONNECTIONS')) curl_multi_setopt($mh, CURLMOPT_MAX_HOST_CONNECTIONS, 6);
+        $handles = [];
+        foreach ($todo as $url) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, self::curlOptions(self::MAX_IMAGE_BYTES, (int) ceil($budgetSeconds)));
+            curl_multi_add_handle($mh, $ch);
+            $handles[$url] = $ch;
+        }
+        $deadline = microtime(true) + $budgetSeconds;
+        do {
+            $status = curl_multi_exec($mh, $running);
+            if ($running) curl_multi_select($mh, 0.2);
+        } while ($running && $status === CURLM_OK && microtime(true) < $deadline);
+
+        foreach ($handles as $url => $ch) {
+            $data = curl_multi_getcontent($ch);
+            $ok   = curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200 && is_string($data) && strlen($data) <= self::MAX_IMAGE_BYTES;
+            $this->storeImage($url, $ok ? $data : null);
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($mh);
+    }
+
+    /** Heruntergeladene Bilddaten prüfen (Typ anhand des Inhalts) und speichern; bei Fehlschlag merken */
+    private function storeImage(string $url, ?string $data): ?string
+    {
         $dir = APP_ROOT . '/public/cache/symbols';
         if (!is_dir($dir)) @mkdir($dir, 0755, true);
         $hash = hash('sha256', $url);
-        $miss = $dir . '/.' . $hash . '.miss';
-        if (is_file($miss) && filemtime($miss) > time() - 600) return null;   // Fehlschlag merken (10 min)
-
-        $data = $this->httpGet($url, self::MAX_IMAGE_BYTES, 5);
         $mime = $data !== null ? (new \finfo(FILEINFO_MIME_TYPE))->buffer($data) : '';
         if ($data === null || strlen($data) < 100 || !isset(self::IMAGE_TYPES[$mime])
             || @getimagesizefromstring($data) === false) {
-            @touch($miss);
+            @touch($dir . '/.' . $hash . '.miss');
             return null;
         }
         $file = $hash . '.' . self::IMAGE_TYPES[$mime];
         if (@file_put_contents($dir . '/' . $file, $data, LOCK_EX) === false) return null;
-        @unlink($miss);
+        @unlink($dir . '/.' . $hash . '.miss');
         return '/cache/symbols/' . $file;
+    }
+
+    /** Download kürzlich fehlgeschlagen (10 Minuten Pause) */
+    private static function recentMiss(string $url): bool
+    {
+        $miss = APP_ROOT . '/public/cache/symbols/.' . hash('sha256', $url) . '.miss';
+        return is_file($miss) && filemtime($miss) > time() - 600;
+    }
+
+    /** Bild ist der Anwendung bekannt (Suchergebnis-Cache oder vordefiniertes Symbol einer Sitzung)? */
+    public function isKnownSymbolImage(string $url): bool
+    {
+        try {
+            $stmt = $this->db->prepare("SELECT 1 FROM wordcloud_symbols WHERE image_url = :u LIMIT 1");
+            $stmt->execute([':u' => $url]);
+            if ($stmt->fetchColumn()) return true;
+            // Ältere Sitzungen: Dateiname im gespeicherten JSON der vordefinierten Symbole
+            $stmt = $this->db->prepare("SELECT 1 FROM wordcloud_sessions WHERE predefined_symbols LIKE :p LIMIT 1");
+            $stmt->execute([':p' => '%' . basename($url) . '%']);
+            return (bool) $stmt->fetchColumn();
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /** Alte Fehlschlag-Merker im Bild-Cache entfernen */
+    public function purgeMissMarkers(): void
+    {
+        foreach (glob(APP_ROOT . '/public/cache/symbols/.*.miss') ?: [] as $file) {
+            if (filemtime($file) < time() - 600) @unlink($file);
+        }
+    }
+
+    /** cURL-Optionen: nur HTTPS, keine Weiterleitungen, Zeit- und Größenlimit */
+    private static function curlOptions(int $maxBytes, int $timeout): array
+    {
+        return [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_USERAGENT      => 'Wortwolke/1.0',
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_MAXFILESIZE    => $maxBytes,
+            CURLOPT_NOPROGRESS     => false,
+            // Abbruch, sobald mehr als $maxBytes ankommen (auch ohne Content-Length).
+            // CURLOPT_XFERINFOFUNCTION gibt es erst ab PHP 8.2 – sonst CURLOPT_PROGRESSFUNCTION (gleiche ersten Parameter)
+            (defined('CURLOPT_XFERINFOFUNCTION') ? CURLOPT_XFERINFOFUNCTION : CURLOPT_PROGRESSFUNCTION)
+                                   => fn($ch, $dlTotal, $dlNow) => $dlNow > $maxBytes ? 1 : 0,
+        ];
     }
 
     /** HTTPS-GET ohne Weiterleitungen, mit Zeit- und Größenlimit */
@@ -747,20 +856,7 @@ class WordCloudManager
 
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER   => true,
-                CURLOPT_CONNECTTIMEOUT   => 3,
-                CURLOPT_TIMEOUT          => $timeout,
-                CURLOPT_USERAGENT        => 'Wortwolke/1.0',
-                CURLOPT_FOLLOWLOCATION   => false,
-                CURLOPT_PROTOCOLS        => CURLPROTO_HTTPS,
-                CURLOPT_SSL_VERIFYPEER   => true,
-                CURLOPT_SSL_VERIFYHOST   => 2,
-                CURLOPT_MAXFILESIZE      => $maxBytes,
-                CURLOPT_NOPROGRESS       => false,
-                // Abbruch, sobald mehr als $maxBytes ankommen (auch ohne Content-Length)
-                CURLOPT_XFERINFOFUNCTION => fn($ch, $dlTotal, $dlNow) => $dlNow > $maxBytes ? 1 : 0,
-            ]);
+            curl_setopt_array($ch, self::curlOptions($maxBytes, $timeout));
             $raw  = curl_exec($ch);
             $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
@@ -792,8 +888,9 @@ class WordCloudManager
     {
         $urls = [];
         foreach ($symbols as $sym) {
+            // Nur eigene Uploads gehören zu einer Sitzung; /cache/symbols/ ist ein gemeinsamer Cache
             $url = (string) ($sym['image_url'] ?? '');
-            if (self::isUploadUrl($url) || self::isCachedSymbolUrl($url)) {
+            if (self::isUploadUrl($url)) {
                 $urls[] = $url;
             }
         }

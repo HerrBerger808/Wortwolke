@@ -53,7 +53,7 @@ Die Embed-Codes werden im Admin-Bereich und in der Gastadmin-Ansicht als fertige
 
 ## Voraussetzungen
 
-- PHP ≥ 8.0 mit `pdo_mysql` **oder** `pdo_sqlite` sowie `curl`, `gd`, `fileinfo`, `mbstring`
+- PHP ≥ 8.1 mit `pdo_mysql` **oder** `pdo_sqlite` sowie `curl`, `gd`, `fileinfo`, `mbstring`
 - MariaDB / MySQL ≥ 10.3 **oder** SQLite (kein separater Server nötig)
 - Apache mit `AllowOverride All` für `public/` (für nginx siehe unten)
 - Ausgehender HTTPS-Zugriff des **Servers** auf `symbole.urff.app` (Symbolsuche und Bild-Cache)
@@ -177,7 +177,8 @@ location ~* \.(sqlite3?|db|log|bak|sql|lock)$ { deny all; }
   Aufbewahrungsfrist unter *Einstellungen* prüfen
 - [ ] Backups: `data/wordcloud.sqlite` (bzw. `mysqldump`) und `public/uploads/`
 - [ ] Updates per `git pull` – Datenbank-Änderungen werden beim nächsten Aufruf automatisch übernommen
-  (nach diesem Update müssen sich angemeldete Admins/Lehrkräfte einmal neu anmelden)
+  (nach diesem Update müssen sich angemeldete Admins/Lehrkräfte einmal neu anmelden, und Teilnehmerseiten,
+  die während des Updates geöffnet sind, einmal neu geladen werden – am besten außerhalb der Unterrichtszeit aktualisieren)
 - [ ] Access-Logs: Gast-Admin-Links enthalten ihr Zugangstoken in der URL – Logs entsprechend schützen
   bzw. mit `%U` statt `%r` (ohne Query-String) protokollieren
 

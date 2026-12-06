@@ -52,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $row = $pdo->prepare("SELECT username, is_admin FROM wordcloud_users WHERE id = :id");
             $row->execute([':id' => $delId]);
             $target = $row->fetch();
+            $row->closeCursor();
             if ($target && $target['is_admin']) {
                 $cnt = (int) $pdo->query("SELECT COUNT(*) FROM wordcloud_users WHERE is_admin = 1")->fetchColumn();
                 if ($cnt <= 1) {
@@ -81,8 +82,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($err = passwordError($pass)) $errors[] = $err;
         if ($pass !== $pass2)    $errors[] = 'Passwörter stimmen nicht überein.';
         if (empty($errors) && $uid > 0) {
+            $hash = password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]);
             $pdo->prepare("UPDATE wordcloud_users SET password_hash = :h WHERE id = :id")
-                ->execute([':h' => password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]), ':id' => $uid]);
+                ->execute([':h' => $hash, ':id' => $uid]);
+            if ($uid === Auth::currentUserId()) Auth::refreshFingerprint($hash);
             $ok = 'Passwort wurde geändert.';
         }
     }
@@ -95,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $row = $pdo->prepare("SELECT username, is_admin FROM wordcloud_users WHERE id = :id");
             $row->execute([':id' => $uid]);
             $target = $row->fetch();
+            $row->closeCursor();
             if ($target) {
                 if ($target['is_admin']) {
                     // Letzten Admin nicht degradieren

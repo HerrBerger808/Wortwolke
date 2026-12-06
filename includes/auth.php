@@ -128,6 +128,7 @@ class Auth
                 );
                 $stmt->execute([':u' => $username]);
                 $user = $stmt->fetch() ?: null;
+                $stmt->closeCursor();
             } catch (\Throwable $e) {
                 // Tabelle noch nicht vorhanden – Fallback unten
             }
@@ -158,6 +159,12 @@ class Auth
             return 'ok';
         }
         return 'invalid';
+    }
+
+    /** Nach Änderung des eigenen Passworts angemeldet bleiben (andere Sitzungen enden trotzdem) */
+    public static function refreshFingerprint(string $passwordHash): void
+    {
+        $_SESSION['wc_pw_fp'] = self::fingerprint($passwordHash);
     }
 
     private static function fingerprint(string $passwordHash): string
