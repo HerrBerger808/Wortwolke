@@ -10,18 +10,21 @@ if (Auth::check()) {
 
 $error    = '';
 $raw      = get('redirect', '/admin/');
-// Only allow relative paths starting with / but not // (prevents open redirect)
-$redirect = (str_starts_with($raw, '/') && !str_starts_with($raw, '//')) ? $raw : '/admin/';
+// Nur lokale Pfade erlauben: kein "//host", kein "/\\host" (Open Redirect)
+$redirect = (is_string($raw) && preg_match('#^/(?![/\\\\])[^\\\\\s]*$#', $raw)) ? $raw : '/admin/';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $username = $_POST['username'] ?? '';
-    $password = $_POST['password'] ?? '';
-    if (Auth::login($username, $password)) {
+    $username = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    if (Auth::isLockedOut($username)) {
+        $error = 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.';
+    } elseif (Auth::login($username, $password)) {
         header('Location: ' . $redirect);
         exit;
+    } else {
+        $error = 'Falscher Benutzername oder falsches Passwort.';
+        sleep(1);
     }
-    $error = 'Falscher Benutzername oder falsches Passwort.';
-    sleep(1);
 }
 
 $title = appTitle();
@@ -32,7 +35,7 @@ $title = appTitle();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin-Login – <?= e($title) ?></title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <style>
         body { background: #f0f4f8; }
@@ -78,6 +81,6 @@ $title = appTitle();
         </div>
     </div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/assets/vendor/bootstrap.bundle.min.js"></script>
 </body>
 </html>

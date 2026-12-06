@@ -33,7 +33,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
-        'secure'   => isset($_SERVER['HTTPS']),
+        'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                      || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https',
         'httponly' => true,
         'samesite' => 'Strict',
     ]);
@@ -41,7 +42,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // Auto-migrate: Tabellen anlegen + migrieren (idempotent, einmal pro Schema-Version)
-define('SCHEMA_VERSION', 7);
+define('SCHEMA_VERSION', 8);
 if (DB::isConfigured() && (($_SESSION['schema_v'] ?? 0) < SCHEMA_VERSION)) {
     try {
         DB::createSchema();

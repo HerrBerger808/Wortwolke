@@ -2,7 +2,8 @@
 define('APP_ROOT', dirname(__DIR__));
 require_once APP_ROOT . '/includes/bootstrap.php';
 
-$token    = trim($_GET['token'] ?? $_POST['token'] ?? '');
+$token    = $_GET['token'] ?? $_POST['token'] ?? '';
+$token    = is_string($token) ? trim($token) : '';
 $mgr      = new WordCloudManager();
 $appTitle = appTitle();
 
@@ -82,7 +83,7 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gast-Admin – <?= e($appTitle) ?></title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
     <style>
@@ -258,11 +259,6 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
         <?php if (!empty($cloudData)):
             $maxVotes = max(array_column($cloudData, 'vote_count'), 1);
             usort($cloudData, fn($a, $b) => $b['vote_count'] - $a['vote_count']);
-            $customUrls = [];
-            foreach ($session['predefined_symbols'] as $sym) {
-                $aid = (int)$sym['arasaac_id'];
-                if ($aid < 0 && !empty($sym['image_url'])) $customUrls[$aid] = $sym['image_url'];
-            }
         ?>
         <div class="card border-0 shadow-sm">
             <div class="card-header fw-semibold bg-white py-2 d-flex justify-content-between align-items-center">
@@ -272,7 +268,7 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
             <div class="card-body px-3 py-2">
                 <?php foreach ($cloudData as $i => $row):
                     $aid    = (int)$row['arasaac_id'];
-                    $imgUrl = $customUrls[$aid] ?? WordCloudManager::ARASAAC_CDN . '/' . $aid . '/' . $aid . '_300.png';
+                    $imgUrl = WordCloudManager::resolveImageUrl($session['predefined_symbols'], $aid, $row['image_url'] ?? null);
                     $pct    = $maxVotes > 0 ? round($row['vote_count'] / $maxVotes * 100) : 0;
                     $rank   = $i + 1;
                     $medals = ['🥇','🥈','🥉'];
@@ -453,7 +449,7 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
 <?php endif; ?>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/assets/vendor/bootstrap.bundle.min.js"></script>
 <script>
 function copyText(id, btn) {
     const text = document.getElementById(id).textContent.trim();

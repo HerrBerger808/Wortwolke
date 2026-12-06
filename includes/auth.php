@@ -7,6 +7,10 @@ class Auth
     private const SESSION_KEY     = 'wc_admin';
     private const CSRF_KEY        = 'wc_csrf';
     private const TIMEOUT_SECONDS = 7200;
+    private const MAX_FAILS       = 5;
+    private const LOCK_SECONDS    = 900;
+    // Gültiger bcrypt-Hash ohne bekanntes Passwort – gleicht Antwortzeit für unbekannte Benutzer an
+    private const DUMMY_HASH      = '$2y$12$9u6OaJlvW5yTiKlqkQ3V9eEj1QpDh9qLwv8lZ9Gk0kQ0bq7xWc8yG';
 
     public static function check(): bool
     {
@@ -15,6 +19,20 @@ class Auth
             time() - $_SESSION['wc_login_time'] > self::TIMEOUT_SECONDS) {
             self::logout();
             return false;
+        }
+        // Gelöschte oder herabgestufte Benutzer sofort berücksichtigen
+        $uid = (int) ($_SESSION['wc_user_id'] ?? 0);
+        if ($uid > 0) {
+            try {
+                $stmt = DB::get()->prepare("SELECT is_admin FROM wordcloud_users WHERE id = :id");
+                $stmt->execute([':id' => $uid]);
+                $row = $stmt->fetch();
+                if (!$row) {
+                    self::logout();
+                    return false;
+                }
+                $_SESSION['wc_is_admin'] = (bool) $row['is_admin'];
+            } catch (\Throwable $e) {}
         }
         return true;
     }
@@ -42,6 +60,15 @@ class Auth
         return !empty($_SESSION['wc_is_admin']);
     }
 
+    /** Admins dürfen alles; Lehrkräfte nur eigene, nicht-Gast-Sitzungen */
+    public static function canManageSession(array $session): bool
+    {
+        if (self::isAdmin()) return true;
+        return empty($session['is_guest'])
+            && (int) ($session['created_by'] ?? 0) === self::currentUserId()
+            && self::currentUserId() > 0;
+    }
+
     public static function currentUsername(): string
     {
         return $_SESSION['wc_username'] ?? '';
@@ -65,8 +92,12 @@ class Auth
             $stmt->execute([':u' => $username]);
             $user = $stmt->fetch();
             if ($user && password_verify($password, $user['password_hash'])) {
+                self::clearFailures($username);
                 self::startSession($username, (int) $user['id'], (bool) $user['is_admin']);
                 return true;
+            }
+            if (!$user && $username !== 'admin') {
+                password_verify($password, self::DUMMY_HASH);
             }
         } catch (\Throwable $e) {
             // Tabelle noch nicht vorhanden – Fallback unten
@@ -74,11 +105,56 @@ class Auth
 
         // Fallback auf ADMIN_HASH in config.php (nur Benutzername "admin")
         if ($username === 'admin' && defined('ADMIN_HASH') && password_verify($password, ADMIN_HASH)) {
+            self::clearFailures($username);
             self::startSession('admin', 0, true);
             return true;
         }
 
+        self::recordFailure($username);
         return false;
+    }
+
+    private static function attemptKey(string $username): string
+    {
+        return hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . mb_strtolower(trim($username)));
+    }
+
+    public static function isLockedOut(string $username): bool
+    {
+        try {
+            $stmt = DB::get()->prepare("SELECT fails, last_at FROM wordcloud_login_attempts WHERE ip_hash = :h");
+            $stmt->execute([':h' => self::attemptKey($username)]);
+            $row = $stmt->fetch();
+            return $row && (int) $row['fails'] >= self::MAX_FAILS
+                && time() - (int) $row['last_at'] < self::LOCK_SECONDS;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private static function recordFailure(string $username): void
+    {
+        try {
+            $pdo  = DB::get();
+            $key  = self::attemptKey($username);
+            $now  = time();
+            $stmt = $pdo->prepare("SELECT fails, last_at FROM wordcloud_login_attempts WHERE ip_hash = :h");
+            $stmt->execute([':h' => $key]);
+            $row   = $stmt->fetch();
+            $fails = ($row && $now - (int) $row['last_at'] < self::LOCK_SECONDS) ? (int) $row['fails'] + 1 : 1;
+            $pdo->prepare("REPLACE INTO wordcloud_login_attempts (ip_hash, fails, last_at) VALUES (:h, :f, :t)")
+                ->execute([':h' => $key, ':f' => $fails, ':t' => $now]);
+            $pdo->prepare("DELETE FROM wordcloud_login_attempts WHERE last_at < :old")
+                ->execute([':old' => $now - 86400]);
+        } catch (\Throwable $e) {}
+    }
+
+    private static function clearFailures(string $username): void
+    {
+        try {
+            DB::get()->prepare("DELETE FROM wordcloud_login_attempts WHERE ip_hash = :h")
+                ->execute([':h' => self::attemptKey($username)]);
+        } catch (\Throwable $e) {}
     }
 
     private static function startSession(string $username, int $userId, bool $isAdmin): void

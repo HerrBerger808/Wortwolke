@@ -46,14 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $imageUrl = trim($imageUrls[$i] ?? '');
             if ($id !== 0 && $label !== '') {
                 $sym = ['arasaac_id' => $id, 'label' => $label];
-                if ($id < 0 && preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)$#', $imageUrl)) {
-                    $sym['image_url'] = $imageUrl;
-                } elseif ($id > 0 && (
-                    str_starts_with($imageUrl, 'https://') ||
-                    preg_match('#^/cache/symbols/[a-f0-9]{64}\.[a-z]{2,5}$#', $imageUrl)
-                )) {
-                    $sym['image_url'] = $imageUrl;
-                }
+                $imageUrl = WordCloudManager::sanitizeImageUrl($id, $imageUrl);
+                if ($imageUrl !== '') $sym['image_url'] = $imageUrl;
                 $symbols[] = $sym;
             }
             if (count($symbols) >= WordCloudManager::MAX_SYMBOLS_ABS) break;

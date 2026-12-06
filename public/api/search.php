@@ -10,8 +10,9 @@ require_once APP_ROOT . '/includes/bootstrap.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
-$q    = trim($_GET['q'] ?? '');
-$lang = preg_replace('/[^a-z]/', '', strtolower($_GET['lang'] ?? APP_LANG ?? 'de')) ?: 'de';
+$q    = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+$lang = is_string($_GET['lang'] ?? null) ? $_GET['lang'] : (defined('APP_LANG') ? APP_LANG : 'de');
+$lang = preg_replace('/[^a-z]/', '', strtolower($lang)) ?: 'de';
 
 if (mb_strlen($q) < 2 || mb_strlen($q) > 100) {
     echo '[]';

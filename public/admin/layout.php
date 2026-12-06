@@ -13,7 +13,7 @@ function adminHead(string $pageTitle): void
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>' . e($pageTitle) . ' – ' . e($title) . '</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
 </head>
@@ -76,6 +76,6 @@ function adminFoot(): void
     $imp = impressumLink('color:#6b7280;font-size:11px;text-decoration:none;');
     echo '</div><!-- /admin-content -->'
        . ($imp ? '<footer style="text-align:center;padding:10px 20px;font-size:11px;color:#9ca3af;border-top:1px solid #e5e7eb;">' . $imp . '</footer>' : '')
-       . '<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>'
+       . '<script src="/assets/vendor/bootstrap.bundle.min.js"></script>'
        . '</body></html>';
 }

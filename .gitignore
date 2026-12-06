@@ -17,5 +17,6 @@ Thumbs.db
 # Hochgeladene Bilder (nur Verzeichnis behalten)
 /public/uploads/*
 !/public/uploads/.gitkeep
+!/public/uploads/.htaccess
 /public/cache/symbols/*
 !/public/cache/symbols/.gitkeep

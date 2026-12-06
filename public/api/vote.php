@@ -18,9 +18,10 @@ if (!is_array($body)) {
 }
 
 $sessionId = (int)   ($body['session_id'] ?? 0);
-$token     = trim((string) ($body['token']      ?? ''));
+$token     = is_string($body['token'] ?? null) ? trim($body['token']) : '';
 $arasaacId = (int)   ($body['arasaac_id'] ?? 0);
-$label     = trim((string) ($body['label']      ?? ''));
+$label     = is_string($body['label'] ?? null) ? trim($body['label']) : '';
+$imageUrl  = is_string($body['image_url'] ?? null) ? trim($body['image_url']) : '';
 
 if ($sessionId <= 0)                         jsonResponse(['success'=>false,'error'=>'Ungültige session_id'], 400);
 if (!WordCloudManager::isValidToken($token)) jsonResponse(['success'=>false,'error'=>'Ungültiges Token'], 400);
@@ -29,7 +30,7 @@ if ($label === '')                           jsonResponse(['success'=>false,'err
 
 try {
     $mgr = new WordCloudManager();
-    jsonResponse($mgr->toggleVote($sessionId, $token, $arasaacId, $label));
+    jsonResponse($mgr->toggleVote($sessionId, $token, $arasaacId, $label, $imageUrl));
 } catch (\Throwable $e) {
     jsonResponse(['success' => false, 'error' => 'Serverfehler beim Abstimmen'], 500);
 }

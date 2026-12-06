@@ -241,6 +241,17 @@ class DB
             setting_key   TEXT PRIMARY KEY,
             setting_value TEXT NOT NULL DEFAULT ''
         )");
+
+        $voteCols = array_column($pdo->query("PRAGMA table_info(wordcloud_votes)")->fetchAll(), 'name');
+        if (!in_array('image_url', $voteCols)) {
+            $pdo->exec("ALTER TABLE wordcloud_votes ADD COLUMN image_url TEXT DEFAULT NULL");
+        }
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_login_attempts (
+            ip_hash TEXT PRIMARY KEY,
+            fails   INTEGER NOT NULL DEFAULT 0,
+            last_at INTEGER NOT NULL DEFAULT 0
+        )");
     }
 
     private static function migrateSchemaMySQL(): void
@@ -297,6 +308,17 @@ class DB
         $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_settings (
             setting_key   VARCHAR(64) PRIMARY KEY,
             setting_value TEXT NOT NULL DEFAULT ''
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $voteCols = array_column($pdo->query("DESCRIBE wordcloud_votes")->fetchAll(), 'Field');
+        if (!in_array('image_url', $voteCols)) {
+            $pdo->exec("ALTER TABLE wordcloud_votes ADD COLUMN image_url VARCHAR(255) DEFAULT NULL");
+        }
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_login_attempts (
+            ip_hash CHAR(64) PRIMARY KEY,
+            fails   INT NOT NULL DEFAULT 0,
+            last_at INT NOT NULL DEFAULT 0
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 

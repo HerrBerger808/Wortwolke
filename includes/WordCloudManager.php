@@ -7,9 +7,45 @@ class WordCloudManager
     const MAX_SYMBOLS     = 20;
     const MAX_SYMBOLS_ABS = 50;
     const ARASAAC_API   = 'https://symbole.urff.app/api/v1';
-    const ARASAAC_CDN   = 'https://symbole.urff.app';
+    const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+    const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2272%22 height%3D%2272%22%3E%3Crect width%3D%2272%22 height%3D%2272%22 fill%3D%22%23dee2e6%22 rx%3D%224%22%2F%3E%3C%2Fsvg%3E';
 
     private PDO $db;
+
+    /** Externe BildWort-Bild-URL – strikte Allowlist (Host fest, keine Anführungszeichen o.ä.) */
+    public static function isRemoteSymbolUrl(string $url): bool
+    {
+        return (bool) preg_match('#^https://symbole\.urff\.app/[A-Za-z0-9/_.~%\-]+(\?[A-Za-z0-9=&_.~%\-]*)?$#', $url);
+    }
+
+    public static function isUploadUrl(string $url): bool
+    {
+        return (bool) preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)$#', $url);
+    }
+
+    public static function isCachedSymbolUrl(string $url): bool
+    {
+        return (bool) preg_match('#^/cache/symbols/[a-f0-9]{64}\.(png|jpg|gif|webp)$#', $url);
+    }
+
+    /** Bild für ein Symbol: vordefiniertes Bild > Bild aus der Stimme > Platzhalter */
+    public static function resolveImageUrl(array $predefinedSymbols, int $aid, ?string $voteImageUrl = null): string
+    {
+        foreach ($predefinedSymbols as $sym) {
+            if ((int) ($sym['arasaac_id'] ?? 0) !== $aid) continue;
+            $url = self::sanitizeImageUrl($aid, (string) ($sym['image_url'] ?? ''));
+            if ($url !== '') return $url;
+        }
+        return self::sanitizeImageUrl($aid, (string) $voteImageUrl) ?: self::PLACEHOLDER_IMG;
+    }
+
+    /** Vom Client gelieferte Bild-URL prüfen; '' wenn nicht erlaubt */
+    public static function sanitizeImageUrl(int $id, string $url): string
+    {
+        if ($id < 0) return self::isUploadUrl($url) ? $url : '';
+        if ($id > 0) return (self::isRemoteSymbolUrl($url) || self::isCachedSymbolUrl($url)) ? $url : '';
+        return '';
+    }
 
     public function __construct()
     {
@@ -340,10 +376,10 @@ class WordCloudManager
     // Abstimmung
     // =========================================================
 
-    public function toggleVote(int $sessionId, string $token, int $arasaacId, string $label): array
+    public function toggleVote(int $sessionId, string $token, int $arasaacId, string $label, string $imageUrl = ''): array
     {
         $stmt = $this->db->prepare(
-            "SELECT status, max_symbols, is_guest FROM wordcloud_sessions WHERE id = :id"
+            "SELECT status, mode, max_symbols, predefined_symbols FROM wordcloud_sessions WHERE id = :id"
         );
         $stmt->execute([':id' => $sessionId]);
         $session = $stmt->fetch();
@@ -353,6 +389,20 @@ class WordCloudManager
         }
         if ($session['status'] !== 'active') {
             return ['success' => false, 'voted' => false, 'error' => 'Sitzung ist geschlossen'];
+        }
+
+        // Vorgegebene Symbole: Label und Bild immer aus der Sitzung übernehmen
+        $preset = null;
+        foreach ($this->decodeSymbols($session['predefined_symbols']) as $sym) {
+            if ((int) ($sym['arasaac_id'] ?? 0) === $arasaacId) { $preset = $sym; break; }
+        }
+        if ($preset) {
+            $label    = (string) $preset['label'];
+            $imageUrl = (string) ($preset['image_url'] ?? '');
+        } elseif ($session['mode'] === 'symbols' || $arasaacId < 0) {
+            return ['success' => false, 'voted' => false, 'error' => 'Symbol nicht verfügbar'];
+        } else {
+            $imageUrl = self::sanitizeImageUrl($arasaacId, $imageUrl);
         }
 
         $check = $this->db->prepare(
@@ -384,13 +434,14 @@ class WordCloudManager
 
         try {
             $this->db->prepare(
-                "INSERT INTO wordcloud_votes (session_id, participant_token, arasaac_id, label)
-                 VALUES (:sid, :tok, :aid, :label)"
+                "INSERT INTO wordcloud_votes (session_id, participant_token, arasaac_id, label, image_url)
+                 VALUES (:sid, :tok, :aid, :label, :img)"
             )->execute([
                 ':sid'   => $sessionId,
                 ':tok'   => $token,
                 ':aid'   => $arasaacId,
-                ':label' => mb_substr($label, 0, 255),
+                ':label' => mb_substr($label, 0, 80),
+                ':img'   => $imageUrl !== '' ? $imageUrl : null,
             ]);
         } catch (\PDOException $e) {
             // Unique constraint: concurrent click already inserted — treat as voted
@@ -405,7 +456,7 @@ class WordCloudManager
     public function getCloudData(int $sessionId): array
     {
         $stmt = $this->db->prepare(
-            "SELECT arasaac_id, label, COUNT(*) AS vote_count
+            "SELECT arasaac_id, label, COUNT(*) AS vote_count, MAX(image_url) AS image_url
              FROM wordcloud_votes
              WHERE session_id = :sid
              GROUP BY arasaac_id, label
@@ -466,8 +517,8 @@ class WordCloudManager
             $stringId = (string) ($item['id'] ?? '');
             if ($stringId === '') continue;
 
-            $imageUrl = $item['imageUrl'] ?? null;
-            if (!$imageUrl) continue;
+            $imageUrl = (string) ($item['imageUrl'] ?? '');
+            if (!self::isRemoteSymbolUrl($imageUrl)) continue;
 
             // API returns string IDs – derive a stable numeric ID within MySQL INT range
             $numericId = (abs(crc32($stringId)) & 0x7FFFFFFF) ?: 1;
@@ -498,25 +549,33 @@ class WordCloudManager
         if (!$cacheDir) return $symbols;
         if (!is_dir($cacheDir)) @mkdir($cacheDir, 0755, true);
 
+        $types = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif', 'image/webp' => 'webp'];
+
         foreach ($symbols as &$sym) {
-            $url = $sym['image_url'] ?? '';
-            if (!str_starts_with($url, 'https://')) continue;
-
-            $ext      = pathinfo(parse_url($url, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION) ?: 'png';
-            $filename = hash('sha256', $url) . '.' . $ext;
-            $filepath = $cacheDir . '/' . $filename;
-            $localUrl = '/cache/symbols/' . $filename;
-
-            if (file_exists($filepath)) {
-                $sym['image_url'] = $localUrl;
+            $url = self::sanitizeImageUrl((int) ($sym['arasaac_id'] ?? 0), (string) ($sym['image_url'] ?? ''));
+            if ($url === '') {
+                unset($sym['image_url']);
                 continue;
+            }
+            $sym['image_url'] = $url;
+            if (!self::isRemoteSymbolUrl($url)) continue;
+
+            $hash = hash('sha256', $url);
+            foreach ($types as $ext) {
+                if (file_exists($cacheDir . '/' . $hash . '.' . $ext)) {
+                    $sym['image_url'] = '/cache/symbols/' . $hash . '.' . $ext;
+                    continue 2;
+                }
             }
 
             $data = $this->httpGet($url);
-            if ($data !== null && strlen($data) > 100) {
-                if (@file_put_contents($filepath, $data) !== false) {
-                    $sym['image_url'] = $localUrl;
-                }
+            if ($data === null || strlen($data) < 100 || strlen($data) > self::MAX_IMAGE_BYTES) continue;
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($data);
+            if (!isset($types[$mime]) || @getimagesizefromstring($data) === false) continue;
+
+            $filename = $hash . '.' . $types[$mime];
+            if (@file_put_contents($cacheDir . '/' . $filename, $data) !== false) {
+                $sym['image_url'] = '/cache/symbols/' . $filename;
             }
         }
         unset($sym);
@@ -531,8 +590,8 @@ class WordCloudManager
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_TIMEOUT        => 8,
                 CURLOPT_USERAGENT      => 'Wortwolke/1.0',
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS      => 3,
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
             ]);
@@ -543,23 +602,21 @@ class WordCloudManager
         }
 
         if (ini_get('allow_url_fopen')) {
+            if (!str_starts_with($url, 'https://')) return null;
             $ctx = stream_context_create([
                 'http' => [
-                    'timeout'       => 8,
-                    'ignore_errors' => true,
-                    'header'        => "User-Agent: Wortwolke/1.0\r\n",
+                    'timeout'         => 8,
+                    'ignore_errors'   => true,
+                    'follow_location' => 0,
+                    'header'          => "User-Agent: Wortwolke/1.0\r\n",
                 ],
             ]);
             $raw = @file_get_contents($url, false, $ctx);
-            return $raw !== false ? $raw : null;
+            $status = $http_response_header[0] ?? '';
+            return ($raw !== false && preg_match('#^HTTP/\S+ 200#', $status)) ? $raw : null;
         }
 
         return null;
-    }
-
-    public static function imageUrl(int $id): string
-    {
-        return self::ARASAAC_CDN . '/' . $id . '/' . $id . '_300.png';
     }
 
     // =========================================================
@@ -570,11 +627,8 @@ class WordCloudManager
     {
         $urls = [];
         foreach ($symbols as $sym) {
-            $url = $sym['image_url'] ?? '';
-            if (!$url) continue;
-            if ((int)($sym['arasaac_id'] ?? 0) < 0 && str_starts_with($url, '/uploads/')) {
-                $urls[] = $url;
-            } elseif (str_starts_with($url, '/cache/symbols/')) {
+            $url = (string) ($sym['image_url'] ?? '');
+            if (self::isUploadUrl($url) || self::isCachedSymbolUrl($url)) {
                 $urls[] = $url;
             }
         }
@@ -601,9 +655,7 @@ class WordCloudManager
 
     private function deleteImageFile(string $imageUrl): void
     {
-        $allowed = preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)$#', $imageUrl)
-                || preg_match('#^/cache/symbols/[a-f0-9]{64}\.(png|jpg|webp)$#', $imageUrl);
-        if (!$allowed) return;
+        if (!self::isUploadUrl($imageUrl) && !self::isCachedSymbolUrl($imageUrl)) return;
         $path = defined('APP_ROOT') ? APP_ROOT . '/public' . $imageUrl : '';
         if ($path && file_exists($path)) @unlink($path);
     }

@@ -31,13 +31,13 @@ function fmtHours(int $hours): string
 /** POST-Wert trimmen */
 function post(string $key, string $default = ''): string
 {
-    return isset($_POST[$key]) ? trim((string) $_POST[$key]) : $default;
+    return is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : $default;
 }
 
 /** GET-Wert trimmen */
 function get(string $key, string $default = ''): string
 {
-    return isset($_GET[$key]) ? trim((string) $_GET[$key]) : $default;
+    return is_string($_GET[$key] ?? null) ? trim($_GET[$key]) : $default;
 }
 
 /** Flash-Nachricht setzen */
@@ -85,7 +85,7 @@ function impressumLink(string $style = 'color:#9ca3af;font-size:11px;text-decora
     } catch (\Throwable $e) {
         return '';
     }
-    if (!filter_var($url, FILTER_VALIDATE_URL)) return '';
+    if (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $url)) return '';
     return '<a href="' . htmlspecialchars($url) . '" target="_blank" rel="noopener noreferrer"'
          . ($style ? ' style="' . htmlspecialchars($style) . '"' : '') . '>Impressum</a>';
 }

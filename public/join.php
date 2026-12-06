@@ -28,7 +28,7 @@ $presetsJson = $session
         array_map(fn($s) => [
             'id'        => (int) $s['arasaac_id'],
             'label'     => $s['label'],
-            'image_url' => $s['image_url'] ?? null,
+            'image_url' => WordCloudManager::sanitizeImageUrl((int) $s['arasaac_id'], (string) ($s['image_url'] ?? '')) ?: null,
         ], $session['predefined_symbols'] ?? []),
         JSON_UNESCAPED_UNICODE
     )
@@ -40,7 +40,7 @@ $presetsJson = $session
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $session ? e($session['title']) . ' – ' : '' ?><?= e($appTitle) ?></title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
     <style>
@@ -317,8 +317,9 @@ $presetsJson = $session
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="/assets/vendor/html2canvas.min.js"></script>
 <script>
+const PLACEHOLDER_IMG = <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>;
 let closedItems = [];
 fetch('/api/data.php?session_id=<?= (int)$session['id'] ?>')
     .then(r => r.json())
@@ -329,8 +330,7 @@ fetch('/api/data.php?session_id=<?= (int)$session['id'] ?>')
         const mx = Math.max(...closedItems.map(i => +i.vote_count), 1);
         closedItems.forEach(item => {
             const sz     = calcSize(item.vote_count, mx);
-            const imgSrc = item.image_url
-                || `https://symbole.urff.app/${item.arasaac_id}/${item.arasaac_id}_300.png`;
+            const imgSrc = esc(item.image_url || PLACEHOLDER_IMG);
             const d = document.createElement('div');
             d.style.cssText = 'display:flex;flex-direction:column;align-items:center;padding:8px;';
             d.innerHTML = `<img src="${imgSrc}"
@@ -361,7 +361,7 @@ document.querySelector('[onclick*="arasaacModalClosed"]').addEventListener('clic
         seen.add(aid);
         const d = document.createElement('div');
         d.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:72px;text-align:center;';
-        d.innerHTML = `<img src="https://symbole.urff.app/${aid}/${aid}_300.png"
+        d.innerHTML = `<img src="${esc(item.image_url || PLACEHOLDER_IMG)}"
             style="width:52px;height:52px;object-fit:contain;" loading="lazy" alt="">
             <span style="font-size:10px;color:#374151;margin-top:4px;word-break:break-word;">${esc(item.label)}</span>`;
         list.appendChild(d);
@@ -370,7 +370,7 @@ document.querySelector('[onclick*="arasaacModalClosed"]').addEventListener('clic
 });
 
 function calcSize(v,mx){ const r=mx>0?v/mx:0; return {img:Math.round(60+r*80),font:Math.round(11+r*7)}; }
-function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 </script>
 
 <?php else: /* === AKTIVE SITZUNG === */ ?>
@@ -418,7 +418,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         <div style="font-size:11px;color:#9ca3af;">Zum Schließen irgendwo klicken</div>
     </div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="/assets/vendor/qrcode.js"></script>
 <script>
 (function(){
     const joinUrl = <?= json_encode('https://' . ($_SERVER['HTTP_HOST'] ?? '') . '/join.php?code=' . $session['session_code']) ?>;
@@ -460,9 +460,8 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         <?php foreach ($session['predefined_symbols'] as $sym): ?>
         <?php
             $aid    = (int)$sym['arasaac_id'];
-            $imgUrl = !empty($sym['image_url'])
-                ? $sym['image_url']
-                : WordCloudManager::ARASAAC_CDN . '/' . $aid . '/' . $aid . '_300.png';
+            $imgUrl = WordCloudManager::sanitizeImageUrl($aid, (string) ($sym['image_url'] ?? ''))
+                ?: WordCloudManager::PLACEHOLDER_IMG;
         ?>
         <div class="sym-card" id="p<?= $aid ?>"
              data-aid="<?= $aid ?>" data-label="<?= e($sym['label']) ?>">
@@ -580,7 +579,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     const SESSION_ID   = <?= (int)$session['id'] ?>;
     const MODE         = <?= json_encode($mode) ?>;
-    const CDN          = 'https://symbole.urff.app';
+    const PLACEHOLDER_IMG = <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>;
     const PRESETS      = <?= $presetsJson ?>;
     const POLL_MS      = <?= defined('POLL_MS') ? (int)POLL_MS : 3000 ?>;
     const DISPLAY_MODE = <?= json_encode($displayMode) ?>;
@@ -633,8 +632,8 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     // Mapping eigener Bild-IDs (negativ) → URL
     const imageUrlMap = {};
     PRESETS.forEach(p => { if (p.image_url) imageUrlMap[p.id] = p.image_url; });
-    function getImageUrl(aid) {
-        return imageUrlMap[aid] || `${CDN}/${aid}/${aid}_300.png`;
+    function getImageUrl(aid, url) {
+        return esc(url || imageUrlMap[aid] || PLACEHOLDER_IMG);
     }
 
     /* ---- Teilnehmer-Token ---- */
@@ -681,11 +680,12 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                 data.forEach(sym => {
                     const d = document.createElement('div');
                     d.className = 'search-item';
-                    d.innerHTML = `<img src="${sym.image_url}" alt="" loading="lazy">
+                    d.innerHTML = `<img src="${esc(sym.image_url)}" alt="" loading="lazy">
                         <span class="kw">${esc(sym.keywords[0] || '')}</span>`;
                     d.title = sym.keywords.slice(0, 4).join(', ');
                     d.addEventListener('click', () => {
-                        toggleVote(sym.id, sym.keywords[0] || '');
+                        imageUrlMap[sym.id] = sym.image_url;
+                        toggleVote(sym.id, sym.keywords[0] || '', sym.image_url);
                         if (searchInput) searchInput.value = '';
                         searchDrop.innerHTML = '';
                     });
@@ -699,14 +699,14 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     }
 
     /* ---- Abstimmen ---- */
-    function toggleVote(arasaacId, label) {
+    function toggleVote(arasaacId, label, imageUrl) {
         if (MAX_VOTES > 0 && !myVotes.has(arasaacId) && myVotes.size >= MAX_VOTES) {
             return; // Limit erreicht – Server würde es ebenfalls ablehnen
         }
         fetch('/api/vote.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: SESSION_ID, token, arasaac_id: arasaacId, label }),
+            body: JSON.stringify({ session_id: SESSION_ID, token, arasaac_id: arasaacId, label, image_url: imageUrl || '' }),
         })
         .then(r => r.json())
         .then(res => {
@@ -798,14 +798,14 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
             card.id          = 'c' + aid;
             card.dataset.aid = String(aid);
             card.innerHTML   = `
-                <img src="${getImageUrl(aid)}" alt="" loading="lazy"
+                <img src="${getImageUrl(aid, item.image_url)}" alt="" loading="lazy"
                      style="width:${sz.img}px;height:${sz.img}px;object-fit:contain;">
                 <span class="sym-lbl" style="font-size:${sz.font}px;">${esc(item.label)}</span>
                 <span class="sym-votes">${item.vote_count} ×</span>`;
             const ttsL = makeTtsBtn(item.label);
             if (ttsL) card.appendChild(ttsL);
             card.classList.toggle('voted', myVotes.has(aid));
-            card.addEventListener('click', () => toggleVote(aid, item.label));
+            card.addEventListener('click', () => toggleVote(aid, item.label, item.image_url));
             canvas.appendChild(card);
         });
 
@@ -849,7 +849,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
             row.className   = 'survey-row' + (myVotes.has(aid) ? ' voted' : '');
             row.innerHTML   =
                 `<div class="survey-rank${topCls}">${rank <= 3 ? medals[rank - 1] : rank + '.'}</div>` +
-                `<img src="${getImageUrl(aid)}" class="survey-img" alt="" loading="lazy">` +
+                `<img src="${getImageUrl(aid, item.image_url)}" class="survey-img" alt="" loading="lazy">` +
                 `<div class="survey-info">` +
                     `<div class="survey-label">${esc(item.label)}</div>` +
                     `<div class="survey-bar-wrap"><div class="survey-bar" style="width:${pct}%"></div></div>` +
@@ -857,7 +857,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                 `<div class="survey-votes">${votes}<span class="survey-votes-lbl">Stimmen</span></div>`;
             const ttsS = makeTtsBtn(item.label);
             if (ttsS) row.appendChild(ttsS);
-            row.addEventListener('click', () => toggleVote(aid, item.label));
+            row.addEventListener('click', () => toggleVote(aid, item.label, item.image_url));
             canvas.appendChild(row);
         });
 
@@ -911,13 +911,13 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                 card.dataset.aid = String(aid);
                 card.style.cssText = 'position:absolute;visibility:hidden;';
                 card.innerHTML = `
-                    <img src="${getImageUrl(aid)}" alt="" loading="lazy"
+                    <img src="${getImageUrl(aid, item.image_url)}" alt="" loading="lazy"
                          style="width:${sz.img}px;height:${sz.img}px;object-fit:contain;">
                     <span class="sym-lbl" style="font-size:${sz.font}px;">${esc(item.label)}</span>
                     <span class="sym-votes">${item.vote_count} ×</span>`;
                 const ttsC = makeTtsBtn(item.label);
                 if (ttsC) card.appendChild(ttsC);
-                card.addEventListener('click', () => toggleVote(aid, item.label));
+                card.addEventListener('click', () => toggleVote(aid, item.label, item.image_url));
                 canvas.appendChild(card);
                 newAids.push(aid);
             } else {
@@ -1128,18 +1128,18 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         list.innerHTML = '';
         // ARASAAC-Symbole = positive IDs aus PRESETS + Cloud
         const seen = new Set();
-        const add = (id, label) => {
+        const add = (id, label, url) => {
             if (id <= 0 || seen.has(id)) return;
             seen.add(id);
             const d = document.createElement('div');
             d.style.cssText = 'display:flex;flex-direction:column;align-items:center;width:72px;text-align:center;';
-            d.innerHTML = `<img src="${CDN}/${id}/${id}_300.png"
+            d.innerHTML = `<img src="${getImageUrl(id, url)}"
                 style="width:52px;height:52px;object-fit:contain;" loading="lazy" alt="">
                 <span style="font-size:10px;color:#374151;margin-top:4px;word-break:break-word;">${esc(label)}</span>`;
             list.appendChild(d);
         };
-        PRESETS.forEach(p => add(p.id, p.label));
-        lastCloudItems.forEach(i => add(+i.arasaac_id, i.label));
+        PRESETS.forEach(p => add(p.id, p.label, p.image_url));
+        lastCloudItems.forEach(i => add(+i.arasaac_id, i.label, i.image_url));
         if (!seen.size) list.innerHTML = '<p style="color:#9ca3af;font-size:13px;">Keine Symbole in dieser Sitzung.</p>';
     });
 
@@ -1233,7 +1233,6 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
 <?php endif; ?>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="/assets/vendor/bootstrap.bundle.min.js"></script>
 </body>
 </html>

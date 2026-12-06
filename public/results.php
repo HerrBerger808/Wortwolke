@@ -22,7 +22,7 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $session ? e($session['title']) . ' – Ergebnisse' : e($appTitle) ?></title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
     <style>
@@ -139,7 +139,7 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
     const cloudLayout  = new Map();
 
     function esc(s) {
-        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
     function calcSize(v, mx) {
@@ -148,7 +148,7 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
     }
 
     function getImageUrl(item) {
-        return item.image_url || '';
+        return esc(item.image_url || <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>);
     }
 
     function renderCloud(items) {

@@ -48,8 +48,9 @@ function runSearch(q) {
                 const already = symbols.some(s => s.id === sym.id);
                 const d = document.createElement('div');
                 d.className = 'sym-result' + (already ? ' used' : '');
+                d.dataset.id = sym.id;
                 d.title     = sym.keywords.join(', ');
-                d.innerHTML = `<img src="${sym.image_url}" alt="" loading="lazy">
+                d.innerHTML = `<img src="${esc(sym.image_url)}" alt="" loading="lazy">
                                <div class="kw">${esc(sym.keywords[0] || '')}</div>`;
                 if (!already) d.addEventListener('click', () => addSymbol(sym));
                 results.appendChild(d);
@@ -135,12 +136,12 @@ function renderSymbols() {
     empty.classList.toggle('d-none', symbols.length > 0);
 
     symbols.forEach((sym, idx) => {
-        const imgSrc = sym.image_url || 'data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2272%22 height%3D%2272%22%3E%3Crect width%3D%2272%22 height%3D%2272%22 fill%3D%22%23dee2e6%22 rx%3D%224%22%2F%3E%3C%2Fsvg%3E';
+        const imgSrc = sym.image_url || <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>;
         const d = document.createElement('div');
         d.className = 'sym-card-admin';
         d.innerHTML = `
             <button type="button" class="del" onclick="removeSymbol(${sym.id})">&times;</button>
-            <img src="${imgSrc}" alt="" loading="lazy">
+            <img src="${esc(imgSrc)}" alt="" loading="lazy">
             <input type="hidden" name="symbol_id[]"        value="${sym.id}">
             <input type="hidden" name="symbol_image_url[]" value="${esc(sym.image_url || '')}">
             <input type="text"   name="symbol_label[]" value="${esc(sym.label)}"
@@ -152,11 +153,7 @@ function renderSymbols() {
 
 function refreshResultsUsed() {
     document.querySelectorAll('.sym-result').forEach(el => {
-        const img = el.querySelector('img');
-        if (!img) return;
-        const m = img.src.match(/\/(\d+)\/\d+_300\.png/);
-        if (!m)  return;
-        el.classList.toggle('used', symbols.some(s => s.id === parseInt(m[1])));
+        el.classList.toggle('used', symbols.some(s => s.id === +el.dataset.id));
     });
 }
 

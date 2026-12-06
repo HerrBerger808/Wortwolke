@@ -12,7 +12,7 @@ $guestEnabled = $mgr->getSetting('guest_sessions_enabled', '0') === '1';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($title) ?></title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
     <style>
@@ -115,7 +115,7 @@ $guestEnabled = $mgr->getSetting('guest_sessions_enabled', '0') === '1';
     <?php endif; ?>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/assets/vendor/bootstrap.bundle.min.js"></script>
 <script>
 // Code automatisch großschreiben
 document.getElementById('codeInput').addEventListener('input', function() {

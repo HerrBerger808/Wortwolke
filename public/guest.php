@@ -11,6 +11,26 @@ $appTitle       = appTitle();
 $errors  = [];
 $created = null;
 
+/** Gäste dürfen nur BildWort-Symbole (positive IDs) verwenden, keine Uploads */
+function postedGuestSymbols(): array
+{
+    $ids       = (array) ($_POST['symbol_id']        ?? []);
+    $labels    = (array) ($_POST['symbol_label']     ?? []);
+    $imageUrls = (array) ($_POST['symbol_image_url'] ?? []);
+    $symbols   = [];
+    foreach ($ids as $i => $rawId) {
+        $id    = (int) $rawId;
+        $label = is_string($labels[$i] ?? null) ? mb_substr(trim($labels[$i]), 0, 80) : '';
+        if ($id <= 0 || $label === '') continue;
+        $sym = ['arasaac_id' => $id, 'label' => $label];
+        $url = WordCloudManager::sanitizeImageUrl($id, is_string($imageUrls[$i] ?? null) ? trim($imageUrls[$i]) : '');
+        if ($url !== '') $sym['image_url'] = $url;
+        $symbols[] = $sym;
+        if (count($symbols) >= WordCloudManager::MAX_SYMBOLS_ABS) break;
+    }
+    return $symbols;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
     // CSRF manuell (kein Auth::requireCsrf, da kein Admin-Login)
     $csrf = $_POST['csrf_token'] ?? '';
@@ -37,19 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
             if ($dt) $closesAt = $dt->format('Y-m-d H:i:s');
         }
 
-        $symbols = [];
-        if ($mode !== 'search') {
-            $ids    = $_POST['symbol_id']    ?? [];
-            $labels = $_POST['symbol_label'] ?? [];
-            foreach ($ids as $i => $rawId) {
-                $id    = (int) $rawId;
-                $label = trim($labels[$i] ?? '');
-                if ($id > 0 && $label !== '') {
-                    $symbols[] = ['arasaac_id' => $id, 'label' => $label];
-                }
-                if (count($symbols) >= WordCloudManager::MAX_SYMBOLS_ABS) break;
-            }
-        }
+        $symbols = $mode !== 'search' ? postedGuestSymbols() : [];
 
         if ($title === '') $errors[] = 'Bitte einen Titel eingeben.';
         if ($mode === 'symbols' && empty($symbols))
@@ -76,21 +84,11 @@ if (empty($_SESSION['guest_csrf'])) {
 
 $existingJs = '[]';
 if (!$created && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $postedSymbols = [];
-    $ids    = $_POST['symbol_id']    ?? [];
-    $labels = $_POST['symbol_label'] ?? [];
-    foreach ($ids as $i => $rawId) {
-        $id    = (int) $rawId;
-        $label = trim($labels[$i] ?? '');
-        if ($id > 0 && $label !== '') {
-            $postedSymbols[] = [
-                'id'        => $id,
-                'label'     => $label,
-                'image_url' => WordCloudManager::imageUrl($id),
-            ];
-        }
-    }
-    $existingJs = json_encode($postedSymbols, JSON_UNESCAPED_UNICODE);
+    $existingJs = json_encode(array_map(fn($s) => [
+        'id'        => $s['arasaac_id'],
+        'label'     => $s['label'],
+        'image_url' => $s['image_url'] ?? '',
+    ], postedGuestSymbols()), JSON_UNESCAPED_UNICODE);
 }
 
 $host    = $_SERVER['HTTP_HOST'] ?? '';
@@ -101,7 +99,7 @@ $baseUrl = 'https://' . $host;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gast-Sitzung erstellen – <?= e($appTitle) ?></title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
 </head>
@@ -245,7 +243,7 @@ $baseUrl = 'https://' . $host;
 <?php endif; ?>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/assets/vendor/bootstrap.bundle.min.js"></script>
 <script>
 function copyText(id, btn) {
     const text = document.getElementById(id).textContent.trim();

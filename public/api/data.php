@@ -7,8 +7,8 @@
 define('APP_ROOT', dirname(__DIR__, 2));
 require_once APP_ROOT . '/includes/bootstrap.php';
 
-$sessionId = (int)  ($_GET['session_id'] ?? 0);
-$token     = trim(   $_GET['token']      ?? '');
+$sessionId = (int) ($_GET['session_id'] ?? 0);
+$token     = is_string($_GET['token'] ?? null) ? trim($_GET['token']) : '';
 
 if ($sessionId <= 0) {
     jsonResponse(['error' => 'Ungültige session_id'], 400);
@@ -38,9 +38,8 @@ foreach ($session['predefined_symbols'] as $sym) {
 }
 foreach ($items as &$item) {
     $aid = (int) $item['arasaac_id'];
-    if (isset($customUrls[$aid])) {
-        $item['image_url'] = $customUrls[$aid];
-    }
+    $url = $customUrls[$aid] ?? (string) ($item['image_url'] ?? '');
+    $item['image_url'] = WordCloudManager::sanitizeImageUrl($aid, $url) ?: null;
 }
 unset($item);
 

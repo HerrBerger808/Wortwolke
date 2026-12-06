@@ -2,7 +2,7 @@
 define('APP_ROOT', dirname(__DIR__, 2));
 require_once APP_ROOT . '/includes/bootstrap.php';
 require_once __DIR__ . '/layout.php';
-Auth::require();
+Auth::requireAdmin();
 
 $mgr   = new WordCloudManager();
 $saved = false;
@@ -21,7 +21,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $guestExpiryMode = in_array($_POST['guest_expiry_mode'] ?? '', ['creation','activity']) ? $_POST['guest_expiry_mode'] : 'creation';
     $displayMode     = in_array($_POST['display_mode'] ?? '', ['cloud','list','umfrage']) ? $_POST['display_mode'] : 'cloud';
     $impressumUrl    = trim($_POST['impressum_url'] ?? '');
-    if ($impressumUrl && !filter_var($impressumUrl, FILTER_VALIDATE_URL)) $impressumUrl = '';
+    if ($impressumUrl && (!filter_var($impressumUrl, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $impressumUrl))) {
+        $impressumUrl = '';
+    }
 
     $mgr->setSetting('guest_sessions_enabled',  $guestEnabled);
     $mgr->setSetting('guest_session_hours',     (string) $totalHours);

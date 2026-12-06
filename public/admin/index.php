@@ -344,7 +344,7 @@ echo renderFlash();
     <input type="hidden" name="id"     id="fId">
 </form>
 
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="/assets/vendor/qrcode.js"></script>
 <script>
 let qrCurrentCode = '';
 

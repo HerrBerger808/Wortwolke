@@ -25,4 +25,10 @@ if (!hash_equals(Auth::getCsrfToken(), $csrfToken)) {
 }
 
 $mgr = new WordCloudManager();
+if ($sessionId > 0) {
+    $session = $mgr->getSession($sessionId);
+    if (!$session || !Auth::canManageSession($session)) {
+        jsonResponse(['success' => false, 'error' => 'Keine Berechtigung'], 403);
+    }
+}
 jsonResponse(['success' => $mgr->deleteUploadedImage($imageUrl, $sessionId)]);

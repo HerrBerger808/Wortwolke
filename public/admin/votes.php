@@ -14,6 +14,12 @@ if (!$session) {
     exit;
 }
 
+if (!Auth::canManageSession($session)) {
+    setFlash('danger', 'Keine Berechtigung.');
+    header('Location: /admin/');
+    exit;
+}
+
 $pdo = DB::get();
 
 // Aktionen verarbeiten
@@ -53,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Stimmen laden: pro Symbol aggregiert + Einzelstimmen
 $symbols = $pdo->prepare(
-    "SELECT arasaac_id, label, COUNT(*) AS vote_count
+    "SELECT arasaac_id, label, COUNT(*) AS vote_count, MAX(image_url) AS image_url
      FROM wordcloud_votes WHERE session_id = :sid
      GROUP BY arasaac_id, label ORDER BY vote_count DESC"
 );
@@ -119,24 +125,16 @@ echo renderFlash();
 <?php else: ?>
 
 <div class="row g-3">
-<?php
-// Bild-URL-Map für eigene Symbole aufbauen
-$customImgMap = [];
-foreach ($session['predefined_symbols'] as $ps) {
-    $psAid = (int)$ps['arasaac_id'];
-    if ($psAid < 0 && !empty($ps['image_url'])) $customImgMap[$psAid] = $ps['image_url'];
-}
-?>
 <?php foreach ($symbols as $sym):
     $aid         = (int) $sym['arasaac_id'];
     $symVotes    = $votesBySymbol[$aid] ?? [];
-    $imgUrl      = $customImgMap[$aid] ?? WordCloudManager::ARASAAC_CDN . '/' . $aid . '/' . $aid . '_300.png';
+    $imgUrl      = WordCloudManager::resolveImageUrl($session['predefined_symbols'], $aid, $sym['image_url'] ?? null);
 ?>
 <div class="col-12">
     <div class="card border-0 shadow-sm">
         <div class="card-body py-3">
             <div class="d-flex align-items-center gap-3 flex-wrap">
-                <img src="<?= $imgUrl ?>" alt="" style="width:56px;height:56px;object-fit:contain;flex-shrink:0;">
+                <img src="<?= e($imgUrl) ?>" alt="" style="width:56px;height:56px;object-fit:contain;flex-shrink:0;">
                 <div class="flex-grow-1">
                     <div class="fw-semibold"><?= e($sym['label']) ?></div>
                     <div class="text-muted small"><?= $sym['vote_count'] ?> Stimme<?= $sym['vote_count'] != 1 ? 'n' : '' ?></div>

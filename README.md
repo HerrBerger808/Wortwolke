@@ -53,9 +53,13 @@ Die Embed-Codes werden im Admin-Bereich und in der Gastadmin-Ansicht als fertige
 
 ## Voraussetzungen
 
-- PHP ≥ 8.0 mit `pdo_mysql` **oder** `pdo_sqlite` Extension sowie `curl`
+- PHP ≥ 8.0 mit `pdo_mysql` **oder** `pdo_sqlite` sowie `curl`, `gd`, `fileinfo`, `mbstring`
 - MariaDB / MySQL ≥ 10.3 **oder** SQLite (kein separater Server nötig)
-- Apache mit `mod_rewrite` und `mod_headers`
+- Apache mit `mod_rewrite` und `mod_headers` (für nginx siehe unten)
+- Ausgehender HTTPS-Zugriff auf `symbole.urff.app` (Symbolsuche und Bild-Cache)
+
+Alle Bibliotheken (Bootstrap, Bootstrap Icons, QR-Code, html2canvas) liegen lokal unter `public/assets/` –
+es werden keine externen CDNs geladen, die IP-Adressen der Teilnehmenden gehen nicht an Dritte.
 
 ---
 
@@ -117,6 +121,19 @@ php -r "echo password_hash('meinPasswort', PASSWORD_BCRYPT, ['cost'=>12]);"
         Require all granted
     </Directory>
 </VirtualHost>
+```
+
+### nginx
+
+`.htaccess`-Dateien werden von nginx ignoriert. Die wichtigsten Regeln müssen dort manuell gesetzt werden:
+
+```nginx
+root /var/www/html/wortwolke/public;
+
+# Keine Skriptausführung in Upload- und Cache-Verzeichnis
+location ~* ^/(uploads|cache)/.*\.(php\d?|phtml|phar|html?|svg)$ { deny all; }
+# Interne Partials nicht direkt aufrufbar
+location ~ /(\.|_) { deny all; }
 ```
 
 ---
@@ -194,23 +211,28 @@ php -r "echo password_hash('meinPasswort', PASSWORD_BCRYPT, ['cost'=>12]);"
     │   ├── data.php         # Live-Daten (Polling)
     │   ├── upload.php       # Bild-Upload
     │   └── remove_upload.php# Bild entfernen
-    ├── assets/css/
-    │   ├── style.css        # Eigene Stile
-    │   ├── bootstrap-icons.min.css
-    │   └── fonts/           # Bootstrap Icons Webfonts (lokal, kein CDN)
-    ├── uploads/             # Hochgeladene Bilder (von www-data schreibbar)
-    └── cache/symbols/       # Lokal gecachte Piktogramme (automatisch befüllt)
+    ├── assets/
+    │   ├── css/             # Eigene Stile, Bootstrap Icons + Webfonts
+    │   └── vendor/          # Bootstrap, qrcode-generator, html2canvas (lokal, kein CDN)
+    ├── uploads/             # Hochgeladene Bilder (von www-data schreibbar, keine Skriptausführung)
+    └── cache/symbols/       # Lokal gecachte Piktogramme (automatisch befüllt, keine Skriptausführung)
 ```
 
 ---
 
 ## Sicherheitshinweise
 
-- `config.php` enthält das Admin-Passwort als bcrypt-Hash (cost 12, automatisch gesaltet) – nie einchecken
-- Der `DocumentRoot` zeigt auf `public/` – Konfig und Datenbankdatei sind nicht über HTTP erreichbar
-- CSRF-Schutz auf allen Admin-Formularen
-- Passwörter werden ausschließlich mit `password_hash` / `password_verify` verarbeitet
-- Content Security Policy via `.htaccess` – externe Verbindungen nur zu `symbole.urff.app`
+- Passwörter: bcrypt (cost 12, automatisch gesaltet), Verarbeitung nur über `password_hash` / `password_verify`
+- Login: Sperre nach 5 Fehlversuchen pro IP und Benutzername für 15 Minuten; gelöschte oder herabgestufte Konten verlieren sofort ihre Rechte
+- Rollen: Lehrkräfte sehen und verwalten nur eigene Sitzungen; Einstellungen und Benutzerverwaltung nur für Admins
+- CSRF-Schutz auf allen Formularen, Sitzungs-Cookies `HttpOnly` + `SameSite=Strict`
+- Bilder: Externe Symbolbilder nur von `https://symbole.urff.app` (strikte Allowlist, keine Weiterleitungen); beim Caching wird der Dateityp anhand des Inhalts bestimmt. Uploads werden per GD neu kodiert
+- In `uploads/` und `cache/` ist die Ausführung von Skripten per `.htaccess` gesperrt
+- Abstimmung: Im Modus „Nur Symbole" werden nur vorgegebene Symbole akzeptiert; Beschriftung und Bild kommen immer aus der Sitzung
+- CSV-Export ist gegen Formel-Injection geschützt
+- Content Security Policy: Skripte, Styles und Schriften nur vom eigenen Server, Bilder zusätzlich von `symbole.urff.app`
+- Der `DocumentRoot` zeigt auf `public/` – `config.php` und die SQLite-Datei sind nicht über HTTP erreichbar
+- Empfehlung: HTTPS mit HSTS am Webserver aktivieren und in den Einstellungen ein Limit für aktive Gastsitzungen setzen
 
 ---
 
