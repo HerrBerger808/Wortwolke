@@ -28,13 +28,7 @@ if ($type === 'votes' && $id > 0) {
         exit;
     }
 
-    $stmt = $pdo->prepare(
-        "SELECT arasaac_id, label, COUNT(*) AS vote_count
-         FROM wordcloud_votes WHERE session_id = :sid
-         GROUP BY arasaac_id, label ORDER BY vote_count DESC"
-    );
-    $stmt->execute([':sid' => $id]);
-    $rows = $stmt->fetchAll();
+    $rows = $mgr->getCloudData($id, $session['predefined_symbols']);
 
     $filename = 'stimmen_' . $session['session_code'] . '_' . date('Ymd') . '.csv';
     header('Content-Type: text/csv; charset=UTF-8');
@@ -57,12 +51,14 @@ $where  = Auth::isAdmin() ? '' : 'WHERE s.is_guest = 0 AND s.created_by = :uid';
 $stmt = $pdo->prepare(
     "SELECT s.id, s.session_code, s.title, s.mode, s.status,
             s.is_guest, s.expires_at, s.created_at,
-            COUNT(DISTINCT v.participant_token) AS participant_count,
-            COUNT(v.id) AS total_votes
+            COALESCE(v.participant_count, 0) AS participant_count,
+            COALESCE(v.total_votes, 0)       AS total_votes
      FROM wordcloud_sessions s
-     LEFT JOIN wordcloud_votes v ON v.session_id = s.id
+     LEFT JOIN (
+         SELECT session_id, COUNT(DISTINCT participant_token) AS participant_count, COUNT(*) AS total_votes
+         FROM wordcloud_votes GROUP BY session_id
+     ) v ON v.session_id = s.id
      {$where}
-     GROUP BY s.id
      ORDER BY s.created_at DESC"
 );
 $stmt->execute(Auth::isAdmin() ? [] : [':uid' => Auth::currentUserId()]);

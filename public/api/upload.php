@@ -44,6 +44,13 @@ if (!in_array($mimeType, $allowed, true)) {
     jsonResponse(['success' => false, 'error' => 'Ungültiger Dateityp. Erlaubt: JPG, PNG, GIF, WEBP'], 400);
 }
 
+// Abmessungen vor dem Dekodieren prüfen (kleine Datei mit riesigen Maßen sprengt sonst den Speicher)
+$dims = @getimagesize($file['tmp_name']);
+if (!$dims || $dims[0] < 1 || $dims[1] < 1 || $dims[0] * $dims[1] > 25_000_000) {
+    jsonResponse(['success' => false, 'error' => 'Bild zu groß (max. 25 Megapixel)'], 400);
+}
+@ini_set('memory_limit', '256M');
+
 // Upload-Verzeichnis sicherstellen
 $uploadDir = APP_ROOT . '/public/uploads/';
 if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true)) {

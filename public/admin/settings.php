@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $retDays        = max(0, min(365, (int) ($_POST['ret_days']    ?? 0)));
     $retHours       = max(0, min(23,  (int) ($_POST['ret_hours']   ?? 0)));
     $retTotalHours  = $retDays * 24 + $retHours;
-    $guestMaxActive  = max(0, (int) ($_POST['guest_max_active'] ?? 0));
+    $guestMaxActive  = max(0, min(9999, (int) ($_POST['guest_max_active'] ?? WordCloudManager::DEFAULT_GUEST_MAX_ACTIVE)));
     $guestExpiryMode = in_array($_POST['guest_expiry_mode'] ?? '', ['creation','activity']) ? $_POST['guest_expiry_mode'] : 'creation';
     $displayMode     = in_array($_POST['display_mode'] ?? '', ['cloud','list','umfrage']) ? $_POST['display_mode'] : 'cloud';
     $impressumUrl    = trim($_POST['impressum_url'] ?? '');
@@ -42,7 +42,7 @@ $currentHours    = $totalHours % 24;
 $retTotalHours   = max(0, (int) $mgr->getSetting('guest_retention_hours', '0'));
 $currentRetDays  = intdiv($retTotalHours, 24);
 $currentRetHours = $retTotalHours % 24;
-$guestMaxActive  = max(0, (int) $mgr->getSetting('guest_max_active', '0'));
+$guestMaxActive  = max(0, (int) $mgr->getSetting('guest_max_active', (string) WordCloudManager::DEFAULT_GUEST_MAX_ACTIVE));
 $guestExpiryMode = $mgr->getSetting('guest_expiry_mode', 'creation');
 if (!in_array($guestExpiryMode, ['creation','activity'])) $guestExpiryMode = 'creation';
 $displayMode     = $mgr->getSetting('cloud_display_mode', 'cloud');
@@ -147,7 +147,7 @@ echo renderFlash();
                            value="<?= $guestMaxActive ?>">
                     <span class="input-group-text">Stück</span>
                 </div>
-                <div class="text-muted small mb-3">0 = unbegrenzt</div>
+                <div class="text-muted small mb-3">Standard: <?= WordCloudManager::DEFAULT_GUEST_MAX_ACTIVE ?> · 0 = unbegrenzt (nicht empfohlen)</div>
 
                 <!-- Ablaufmodus -->
                 <label class="form-label fw-semibold">Ablauf gerechnet ab</label>
@@ -164,7 +164,7 @@ echo renderFlash();
                         <input type="radio" name="guest_expiry_mode" value="activity"
                                <?= $guestExpiryMode === 'activity' ? 'checked' : '' ?>>
                         <span>
-                            <span class="fw-semibold">Letzter Abstimmung</span>
+                            <span class="fw-semibold">Letzte Abstimmung</span>
                             <span class="text-muted small d-block">Ablauf verlängert sich bei jeder Abstimmung</span>
                         </span>
                     </label>

@@ -11,6 +11,15 @@ if (file_exists(APP_ROOT . '/config.php')) {
 }
 
 require_once APP_ROOT . '/includes/db.php';
+require_once APP_ROOT . '/includes/helpers.php';
+sendSecurityHeaders();
+
+// Nach erfolgreicher Installation gesperrt – auch wenn config.php später fehlt
+if (file_exists(APP_ROOT . '/install.lock')) {
+    http_response_code(403);
+    exit('Die Installation ist gesperrt. Zum erneuten Installieren die Datei install.lock '
+       . 'im Programmverzeichnis (neben config.php) löschen.');
+}
 
 $step   = 1;
 $dbType = $_POST['db_type'] ?? 'mysql';
@@ -44,6 +53,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
         } else {
             $dbPath = trim($_POST['db_path'] ?? (APP_ROOT . '/data/wordcloud.sqlite'));
             if (empty($dbPath)) $dbPath = APP_ROOT . '/data/wordcloud.sqlite';
+            if (!str_starts_with($dbPath, '/') && !preg_match('#^[A-Za-z]:[\\\\/]#', $dbPath)) {
+                $errors[] = 'Bitte einen absoluten Pfad für die SQLite-Datei angeben.';
+            }
             // Prevent placing the database inside the web root (public/)
             $publicReal = realpath(APP_ROOT . '/public') ?: (APP_ROOT . '/public');
             $dbReal     = realpath(dirname($dbPath)) ?: dirname($dbPath);
@@ -65,7 +77,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
                     . "define('ADMIN_HASH'," . var_export($hash,      true) . ");\n"
                     . "define('APP_TITLE', " . var_export($appTitle,  true) . ");\n"
                     . "define('APP_LANG',  'de');\n"
-                    . "define('POLL_MS',   3000);\n";
+                    . "define('APP_TIMEZONE', 'Europe/Berlin');\n"
+                    . "define('POLL_MS',   3000);\n"
+                    . "// define('APP_URL', 'https://wortwolke.schule.de'); // feste Adresse für Links/QR-Codes\n";
             } else {
                 $content = "<?php\n"
                     . "define('DB_HOST',    " . var_export($dbHost,   true) . ");\n"
@@ -77,16 +91,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
                     . "define('ADMIN_HASH', " . var_export($hash,     true) . ");\n"
                     . "define('APP_TITLE',  " . var_export($appTitle, true) . ");\n"
                     . "define('APP_LANG',   'de');\n"
-                    . "define('POLL_MS',    3000);\n";
+                    . "define('APP_TIMEZONE', 'Europe/Berlin');\n"
+                    . "define('POLL_MS',    3000);\n"
+                    . "// define('APP_URL', 'https://wortwolke.schule.de'); // feste Adresse für Links/QR-Codes\n";
             }
 
             if (file_put_contents(APP_ROOT . '/config.php', $content) === false) {
                 $errors[] = 'config.php konnte nicht geschrieben werden. Bitte Schreibrechte prüfen.';
             } else {
+                @chmod(APP_ROOT . '/config.php', 0640);
                 require_once APP_ROOT . '/config.php';
                 try {
                     DB::createSchema();
                     DB::migrateSchema();
+                    if ($dbType === 'sqlite') {
+                        foreach (['', '-wal', '-shm'] as $suffix) @chmod($dbPath . $suffix, 0640);
+                    }
+                    @file_put_contents(APP_ROOT . '/install.lock', date('c') . "\n");
                     $ok = true;
                 } catch (RuntimeException $e) {
                     $errors[] = 'Datenbankschema fehlgeschlagen: ' . $e->getMessage();

@@ -54,6 +54,8 @@ class DB
                     PDO::ATTR_EMULATE_PREPARES   => false,
                     PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
                 ]);
+                // NOW()/CURRENT_TIMESTAMP in derselben Zeitzone wie PHP date()
+                self::$pdo->exec("SET time_zone = '" . date('P') . "'");
             } catch (PDOException $e) {
                 throw new RuntimeException('Datenbankverbindung fehlgeschlagen: ' . $e->getMessage());
             }
@@ -252,6 +254,15 @@ class DB
             fails   INTEGER NOT NULL DEFAULT 0,
             last_at INTEGER NOT NULL DEFAULT 0
         )");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_symbols (
+            arasaac_id INTEGER PRIMARY KEY,
+            label      TEXT    NOT NULL,
+            image_url  TEXT    NOT NULL,
+            updated_at INTEGER NOT NULL DEFAULT 0
+        )");
+
+        self::migrateSettings($pdo);
     }
 
     private static function migrateSchemaMySQL(): void
@@ -305,9 +316,10 @@ class DB
                 ADD COLUMN closes_at DATETIME DEFAULT NULL,
                 ADD INDEX idx_closes_at (closes_at)");
         }
+        // TEXT ohne DEFAULT: MySQL 8 lehnt Standardwerte für TEXT-Spalten ab
         $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_settings (
             setting_key   VARCHAR(64) PRIMARY KEY,
-            setting_value TEXT NOT NULL DEFAULT ''
+            setting_value TEXT NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $voteCols = array_column($pdo->query("DESCRIBE wordcloud_votes")->fetchAll(), 'Field');
@@ -320,6 +332,33 @@ class DB
             fails   INT NOT NULL DEFAULT 0,
             last_at INT NOT NULL DEFAULT 0
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_symbols (
+            arasaac_id INT PRIMARY KEY,
+            label      VARCHAR(255) NOT NULL,
+            image_url  VARCHAR(255) NOT NULL,
+            updated_at INT NOT NULL DEFAULT 0
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        self::migrateSettings($pdo);
+    }
+
+    /** Einmalige Daten-Migrationen in wordcloud_settings (je Migration ein Marker) */
+    private static function migrateSettings(PDO $pdo): void
+    {
+        $get = $pdo->prepare("SELECT setting_value FROM wordcloud_settings WHERE setting_key = :k");
+        $set = $pdo->prepare("REPLACE INTO wordcloud_settings (setting_key, setting_value) VALUES (:k, :v)");
+
+        // Limit aktiver Gastsitzungen: unbegrenzt (0) bzw. nicht gesetzt -> 20
+        $get->execute([':k' => 'migr_guest_max_active_20']);
+        if ($get->fetchColumn() === false) {
+            $get->execute([':k' => 'guest_max_active']);
+            $current = $get->fetchColumn();
+            if ($current === false || (int) $current === 0) {
+                $set->execute([':k' => 'guest_max_active', ':v' => '20']);
+            }
+            $set->execute([':k' => 'migr_guest_max_active_20', ':v' => '1']);
+        }
     }
 
     private function __construct() {}

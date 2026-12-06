@@ -1,8 +1,9 @@
 <?php
 define('APP_ROOT', dirname(__DIR__));
+define('NO_SESSION', true);
 require_once APP_ROOT . '/includes/bootstrap.php';
 
-$code    = strtoupper(preg_replace('/[^A-Z0-9]/', '', get('code', '')));
+$code    = substr(preg_replace('/[^A-Z0-9]/', '', strtoupper(get('code', ''))), 0, 8);
 $mgr     = new WordCloudManager();
 $session = $code ? $mgr->getSessionByCode($code) : null;
 $embed   = !empty($_GET['embed']);
@@ -13,8 +14,8 @@ if ($session) {
     $dm = $session['display_mode'] ?? 'cloud';
     $displayMode = in_array($dm, ['cloud', 'list', 'umfrage']) ? $dm : 'cloud';
 }
-$isClosed = $session && $session['status'] === 'closed';
-$isActive = $session && $session['status'] === 'active';
+$isActive = $session && WordCloudManager::isSessionOpen($session);
+$isClosed = $session && !$isActive;
 $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:none;');
 ?><!DOCTYPE html>
 <html lang="de">
@@ -132,6 +133,7 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
     <?php else: ?>
 
     const SESSION_ID   = <?= (int)$session['id'] ?>;
+    const DATA_URL     = <?= json_encode('/api/data.php?code=' . urlencode($session['session_code'])) ?>;
     const DISPLAY_MODE = <?= json_encode($displayMode) ?>;
     const IS_CLOSED    = <?= $isClosed ? 'true' : 'false' ?>;
     const POLL_MS      = <?= defined('POLL_MS') ? (int)POLL_MS : 3000 ?>;
@@ -245,14 +247,14 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
 
     // Für geschlossene Sitzungen: einmalig laden
     if (IS_CLOSED) {
-        fetch('/api/data.php?session_id=' + SESSION_ID)
+        fetch(DATA_URL)
             .then(r => r.json())
             .then(data => renderCloud(data.items || []))
             .catch(() => {});
     } else {
         // Für aktive Sitzungen: Polling
         function poll() {
-            fetch('/api/data.php?session_id=' + SESSION_ID)
+            fetch(DATA_URL)
                 .then(r => r.json())
                 .then(data => {
                     if (data.status === 'closed') { location.reload(); return; }

@@ -1,15 +1,16 @@
 <?php
 define('APP_ROOT', dirname(__DIR__));
+define('NO_SESSION', true);
 require_once APP_ROOT . '/includes/bootstrap.php';
 
-$code    = strtoupper(preg_replace('/[^A-Z0-9]/', '', get('code', '')));
+$code    = substr(preg_replace('/[^A-Z0-9]/', '', strtoupper(get('code', ''))), 0, 8);
 $mgr     = new WordCloudManager();
 $session = $code ? $mgr->getSessionByCode($code) : null;
 
 $appTitle = appTitle();
 $mode     = $session['mode']   ?? '';
-$isClosed = $session           && $session['status'] === 'closed';
-$isActive = $session           && $session['status'] === 'active';
+$isActive = $session && WordCloudManager::isSessionOpen($session);
+$isClosed = $session && !$isActive;
 
 $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:none;');
 
@@ -321,7 +322,7 @@ $presetsJson = $session
 <script>
 const PLACEHOLDER_IMG = <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>;
 let closedItems = [];
-fetch('/api/data.php?session_id=<?= (int)$session['id'] ?>')
+fetch('/api/data.php?code=<?= urlencode($session['session_code']) ?>')
     .then(r => r.json())
     .then(data => {
         closedItems = data.items || [];
@@ -421,7 +422,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 <script src="/assets/vendor/qrcode.js"></script>
 <script>
 (function(){
-    const joinUrl = <?= json_encode('https://' . ($_SERVER['HTTP_HOST'] ?? '') . '/join.php?code=' . $session['session_code']) ?>;
+    const joinUrl = <?= json_encode(appBaseUrl() . '/join.php?code=' . $session['session_code']) ?>;
     document.getElementById('qrUrlText').textContent = joinUrl;
     const qr = qrcode(0, 'M');
     qr.addData(joinUrl);
@@ -578,6 +579,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     'use strict';
 
     const SESSION_ID   = <?= (int)$session['id'] ?>;
+    const SESSION_CODE = <?= json_encode($session['session_code']) ?>;
     const MODE         = <?= json_encode($mode) ?>;
     const PLACEHOLDER_IMG = <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>;
     const PRESETS      = <?= $presetsJson ?>;
@@ -685,7 +687,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                     d.title = sym.keywords.slice(0, 4).join(', ');
                     d.addEventListener('click', () => {
                         imageUrlMap[sym.id] = sym.image_url;
-                        toggleVote(sym.id, sym.keywords[0] || '', sym.image_url);
+                        toggleVote(sym.id);
                         if (searchInput) searchInput.value = '';
                         searchDrop.innerHTML = '';
                     });
@@ -699,14 +701,14 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     }
 
     /* ---- Abstimmen ---- */
-    function toggleVote(arasaacId, label, imageUrl) {
+    function toggleVote(arasaacId) {
         if (MAX_VOTES > 0 && !myVotes.has(arasaacId) && myVotes.size >= MAX_VOTES) {
             return; // Limit erreicht – Server würde es ebenfalls ablehnen
         }
         fetch('/api/vote.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ session_id: SESSION_ID, token, arasaac_id: arasaacId, label, image_url: imageUrl || '' }),
+            body: JSON.stringify({ code: SESSION_CODE, token, arasaac_id: arasaacId }),
         })
         .then(r => r.json())
         .then(res => {
@@ -743,7 +745,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     /* ---- Polling ---- */
     function pollCloud() {
-        fetch('/api/data.php?session_id=' + SESSION_ID + '&token=' + encodeURIComponent(token))
+        fetch('/api/data.php?code=' + encodeURIComponent(SESSION_CODE) + '&token=' + encodeURIComponent(token))
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'closed') { location.reload(); return; }
@@ -805,7 +807,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
             const ttsL = makeTtsBtn(item.label);
             if (ttsL) card.appendChild(ttsL);
             card.classList.toggle('voted', myVotes.has(aid));
-            card.addEventListener('click', () => toggleVote(aid, item.label, item.image_url));
+            card.addEventListener('click', () => toggleVote(aid));
             canvas.appendChild(card);
         });
 
@@ -857,7 +859,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                 `<div class="survey-votes">${votes}<span class="survey-votes-lbl">Stimmen</span></div>`;
             const ttsS = makeTtsBtn(item.label);
             if (ttsS) row.appendChild(ttsS);
-            row.addEventListener('click', () => toggleVote(aid, item.label, item.image_url));
+            row.addEventListener('click', () => toggleVote(aid));
             canvas.appendChild(row);
         });
 
@@ -917,7 +919,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
                     <span class="sym-votes">${item.vote_count} ×</span>`;
                 const ttsC = makeTtsBtn(item.label);
                 if (ttsC) card.appendChild(ttsC);
-                card.addEventListener('click', () => toggleVote(aid, item.label, item.image_url));
+                card.addEventListener('click', () => toggleVote(aid));
                 canvas.appendChild(card);
                 newAids.push(aid);
             } else {
@@ -1113,7 +1115,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         const ttsBtn = makeTtsBtn(card.dataset.label);
         if (ttsBtn) card.appendChild(ttsBtn);
         card.addEventListener('click', () => {
-            toggleVote(+card.dataset.aid, card.dataset.label);
+            toggleVote(+card.dataset.aid);
         });
     });
 

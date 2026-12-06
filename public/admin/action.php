@@ -41,7 +41,7 @@ $title = $session['title'];
 $t = htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 match ($action) {
     'close'           => [$mgr->closeSession($id),    setFlash('success', 'Sitzung "<strong>' . $t . '</strong>" geschlossen.')],
-    'reopen'          => [$mgr->reopenSession($id),   setFlash('success', 'Sitzung "<strong>' . $t . '</strong>" wieder geöffnet.')],
+    'reopen'          => [$mgr->reopenSession($id, true), setFlash('success', 'Sitzung "<strong>' . $t . '</strong>" wieder geöffnet.')],
     'delete'          => [$mgr->deleteSession($id),   setFlash('success', 'Sitzung "<strong>' . $t . '</strong>" gelöscht.')],
     'reset'           => [$mgr->resetVotes($id),      setFlash('success', 'Stimmen der Sitzung "<strong>' . $t . '</strong>" zurückgesetzt.')],
     'release_results' => [$mgr->releaseResults($id),  setFlash('success', 'Ergebnisse für "<strong>' . $t . '</strong>" freigegeben.')],

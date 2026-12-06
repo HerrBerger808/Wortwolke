@@ -26,10 +26,17 @@ define('DB_PASS',    'sicheres_passwort');
 define('DB_CHARSET', 'utf8mb4');
 
 // ---- Admin-Passwort (bcrypt-Hash) ------------------------------------
-// Hash erzeugen: php -r "echo password_hash('meinPasswort', PASSWORD_BCRYPT);"
+// Hash erzeugen: php -r "echo password_hash('meinPasswort', PASSWORD_BCRYPT, ['cost' => 12]);"
 define('ADMIN_HASH', '$2y$12$BEISPIEL_HASH_HIER_ERSETZEN');
 
 // ---- Anwendung -------------------------------------------------------
-define('APP_TITLE',  'Wortwolke');
-define('APP_LANG',   'de');          // Standardsprache
-define('POLL_MS',    3000);          // Polling-Intervall in Millisekunden
+define('APP_TITLE',    'Wortwolke');
+define('APP_LANG',     'de');            // Standardsprache
+define('APP_TIMEZONE', 'Europe/Berlin'); // Zeitzone für Schließzeiten, Ablauf usw.
+define('POLL_MS',      3000);            // Polling-Intervall in Millisekunden
+
+// Feste öffentliche Adresse für Links und QR-Codes (empfohlen im Produktivbetrieb)
+// define('APP_URL', 'https://wortwolke.schule.de');
+
+// Fehlerdetails im Browser anzeigen – NUR zur Fehlersuche, nie im Produktivbetrieb!
+// define('APP_DEBUG', true);

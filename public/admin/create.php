@@ -13,7 +13,7 @@ $session = ['title' => '', 'mode' => 'both', 'predefined_symbols' => [], 'displa
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     Auth::requireCsrf();
 
-    $session['title']        = post('title');
+    $session['title']        = clampText(post('title'), 255);
     $session['mode']         = post('mode', 'both');
     $session['display_mode'] = in_array($_POST['display_mode'] ?? '', ['cloud','list','umfrage'])
         ? $_POST['display_mode'] : 'cloud';
@@ -37,13 +37,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $symbols = [];
     if ($session['mode'] !== 'search') {
-        $ids       = $_POST['symbol_id']        ?? [];
-        $labels    = $_POST['symbol_label']     ?? [];
-        $imageUrls = $_POST['symbol_image_url'] ?? [];
+        $ids       = (array) ($_POST['symbol_id']        ?? []);
+        $labels    = (array) ($_POST['symbol_label']     ?? []);
+        $imageUrls = (array) ($_POST['symbol_image_url'] ?? []);
         foreach ($ids as $i => $rawId) {
             $id       = (int) $rawId;
-            $label    = trim($labels[$i] ?? '');
-            $imageUrl = trim($imageUrls[$i] ?? '');
+            $label    = is_string($labels[$i] ?? null) ? clampText($labels[$i], 80) : '';
+            $imageUrl = is_string($imageUrls[$i] ?? null) ? trim($imageUrls[$i]) : '';
             if ($id !== 0 && $label !== '') {
                 $sym = ['arasaac_id' => $id, 'label' => $label];
                 $imageUrl = WordCloudManager::sanitizeImageUrl($id, $imageUrl);

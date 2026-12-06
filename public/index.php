@@ -1,5 +1,6 @@
 <?php
 define('APP_ROOT', dirname(__DIR__));
+define('NO_SESSION', true);
 require_once APP_ROOT . '/includes/bootstrap.php';
 
 $title        = appTitle();

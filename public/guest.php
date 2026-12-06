@@ -5,7 +5,7 @@ require_once APP_ROOT . '/includes/bootstrap.php';
 $mgr            = new WordCloudManager();
 $guestEnabled   = $mgr->getSetting('guest_sessions_enabled', '0') === '1';
 $guestHours     = max(1, (int) $mgr->getSetting('guest_session_hours', '24'));
-$guestMaxActive = max(0, (int) $mgr->getSetting('guest_max_active', '0'));
+$guestMaxActive = max(0, (int) $mgr->getSetting('guest_max_active', (string) WordCloudManager::DEFAULT_GUEST_MAX_ACTIVE));
 $appTitle       = appTitle();
 
 $errors  = [];
@@ -20,7 +20,7 @@ function postedGuestSymbols(): array
     $symbols   = [];
     foreach ($ids as $i => $rawId) {
         $id    = (int) $rawId;
-        $label = is_string($labels[$i] ?? null) ? mb_substr(trim($labels[$i]), 0, 80) : '';
+        $label = is_string($labels[$i] ?? null) ? clampText($labels[$i], 80) : '';
         if ($id <= 0 || $label === '') continue;
         $sym = ['arasaac_id' => $id, 'label' => $label];
         $url = WordCloudManager::sanitizeImageUrl($id, is_string($imageUrls[$i] ?? null) ? trim($imageUrls[$i]) : '');
@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
     if (!$csrf || !hash_equals($_SESSION['guest_csrf'] ?? '', $csrf)) {
         $errors[] = 'Sicherheitsfehler – bitte Seite neu laden.';
     } else {
-        $title      = trim($_POST['title'] ?? '');
+        $title      = clampText(post('title'), 255);
         $mode       = $_POST['mode'] ?? 'both';
         $displayMode = $_POST['display_mode'] ?? 'cloud';
         $maxSymbols  = max(0, (int)($_POST['max_symbols'] ?? 0));
@@ -62,6 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
         if ($title === '') $errors[] = 'Bitte einen Titel eingeben.';
         if ($mode === 'symbols' && empty($symbols))
             $errors[] = 'Im Modus „Nur Symbole" muss mindestens ein Symbol hinzugefügt werden.';
+
+        if (empty($errors) && rateLimitExceeded('guest_create', 10, 3600)) {
+            $errors[] = 'Zu viele neue Gastsitzungen von diesem Anschluss. Bitte später erneut versuchen.';
+        }
 
         if (empty($errors) && $guestMaxActive > 0) {
             if ($mgr->countActiveGuestSessions() >= $guestMaxActive) {
@@ -91,8 +95,7 @@ if (!$created && $_SERVER['REQUEST_METHOD'] === 'POST') {
     ], postedGuestSymbols()), JSON_UNESCAPED_UNICODE);
 }
 
-$host    = $_SERVER['HTTP_HOST'] ?? '';
-$baseUrl = 'https://' . $host;
+$baseUrl = appBaseUrl();
 ?><!DOCTYPE html>
 <html lang="de">
 <head>

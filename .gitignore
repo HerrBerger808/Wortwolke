@@ -1,6 +1,11 @@
 # Konfiguration (enthält Passwörter – niemals einchecken!)
 config.php
 
+# Datenbank und Installations-Sperre (nie einchecken)
+/data/*
+!/data/.htaccess
+install.lock
+
 # Logs
 *.log
 logs/

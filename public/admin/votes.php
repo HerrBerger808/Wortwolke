@@ -58,13 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Stimmen laden: pro Symbol aggregiert + Einzelstimmen
-$symbols = $pdo->prepare(
-    "SELECT arasaac_id, label, COUNT(*) AS vote_count, MAX(image_url) AS image_url
-     FROM wordcloud_votes WHERE session_id = :sid
-     GROUP BY arasaac_id, label ORDER BY vote_count DESC"
-);
-$symbols->execute([':sid' => $id]);
-$symbols = $symbols->fetchAll();
+$symbols = $mgr->getCloudData($id, $session['predefined_symbols']);
 
 $votes = $pdo->prepare(
     "SELECT arasaac_id, participant_token, voted_at
@@ -128,7 +122,7 @@ echo renderFlash();
 <?php foreach ($symbols as $sym):
     $aid         = (int) $sym['arasaac_id'];
     $symVotes    = $votesBySymbol[$aid] ?? [];
-    $imgUrl      = WordCloudManager::resolveImageUrl($session['predefined_symbols'], $aid, $sym['image_url'] ?? null);
+    $imgUrl      = $sym['image_url'];
 ?>
 <div class="col-12">
     <div class="card border-0 shadow-sm">

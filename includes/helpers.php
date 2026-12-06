@@ -90,6 +90,76 @@ function impressumLink(string $style = 'color:#9ca3af;font-size:11px;text-decora
          . ($style ? ' style="' . htmlspecialchars($style) . '"' : '') . '>Impressum</a>';
 }
 
+function isHttps(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+}
+
+/** Basis-URL für Links/QR-Codes: APP_URL aus config.php, sonst aus der Anfrage (Host geprüft) */
+function appBaseUrl(): string
+{
+    if (defined('APP_URL') && preg_match('#^https?://[^\s"\'<>]+$#i', APP_URL)) {
+        return rtrim(APP_URL, '/');
+    }
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    if (!preg_match('/^[A-Za-z0-9.\-]+(:\d{1,5})?$/', $host)) {
+        $host = (string) ($_SERVER['SERVER_NAME'] ?? 'localhost');
+    }
+    return (isHttps() ? 'https://' : 'http://') . $host;
+}
+
+/** Text aus Formularen: Steuerzeichen entfernen, trimmen, kürzen */
+function clampText(string $s, int $max): string
+{
+    $s = preg_replace('/\p{Cc}+/u', ' ', $s) ?? '';
+    return mb_substr(trim($s), 0, $max);
+}
+
+/**
+ * Einfache Ratenbegrenzung pro IP (Zähler je Zeitfenster in wordcloud_login_attempts).
+ * true = Limit überschritten. Bei DB-Problemen wird nicht blockiert.
+ */
+function rateLimitExceeded(string $bucket, int $max, int $windowSeconds): bool
+{
+    try {
+        $pdo  = DB::get();
+        $key  = hash('sha256', 'rl|' . $bucket . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+        $now  = time();
+        $stmt = $pdo->prepare("SELECT fails, last_at FROM wordcloud_login_attempts WHERE ip_hash = :k");
+        $stmt->execute([':k' => $key]);
+        $row = $stmt->fetch();
+        if ($row && $now - (int) $row['last_at'] < $windowSeconds) {
+            if ((int) $row['fails'] >= $max) return true;
+            $pdo->prepare("UPDATE wordcloud_login_attempts SET fails = fails + 1 WHERE ip_hash = :k")
+                ->execute([':k' => $key]);
+        } else {
+            $pdo->prepare("REPLACE INTO wordcloud_login_attempts (ip_hash, fails, last_at) VALUES (:k, 1, :t)")
+                ->execute([':k' => $key, ':t' => $now]);
+        }
+    } catch (\Throwable $e) {}
+    return false;
+}
+
+/** Sicherheits-Header für alle PHP-Seiten (unabhängig von Apache mod_headers / nginx) */
+function sendSecurityHeaders(): void
+{
+    if (headers_sent()) return;
+    $script     = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
+    $embeddable = (bool) preg_match('#(^|/)(join|results)\.php$#', $script) && !str_contains($script, '/admin/');
+
+    header_remove('X-Powered-By');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; "
+         . "script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://symbole.urff.app; "
+         . "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+         . ($embeddable ? '' : "; frame-ancestors 'self'"));
+    if (!$embeddable) header('X-Frame-Options: SAMEORIGIN');
+    if (isHttps()) header('Strict-Transport-Security: max-age=31536000');
+}
+
 /** JSON-Response ausgeben und beenden */
 function jsonResponse(array $data, int $code = 200): never
 {

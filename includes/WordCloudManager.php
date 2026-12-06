@@ -6,6 +6,7 @@ class WordCloudManager
 {
     const MAX_SYMBOLS     = 20;
     const MAX_SYMBOLS_ABS = 50;
+    const DEFAULT_GUEST_MAX_ACTIVE = 20;
     const ARASAAC_API   = 'https://symbole.urff.app/api/v1';
     const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
     const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2272%22 height%3D%2272%22%3E%3Crect width%3D%2272%22 height%3D%2272%22 fill%3D%22%23dee2e6%22 rx%3D%224%22%2F%3E%3C%2Fsvg%3E';
@@ -120,10 +121,11 @@ class WordCloudManager
         $displayMode = in_array($displayMode, ['cloud','list','umfrage']) ? $displayMode : 'cloud';
 
         $stmt = $this->db->prepare(
-            "INSERT INTO wordcloud_sessions (session_code, title, mode, predefined_symbols, created_by, display_mode, max_symbols, results_visibility, results_visible_at, closes_at)
-             VALUES (:code, :title, :mode, :sym, :uid, :dm, :ms, :rv, :rva, :ca)"
+            "INSERT INTO wordcloud_sessions (session_code, title, mode, predefined_symbols, created_by, display_mode, max_symbols, results_visibility, results_visible_at, closes_at, created_at)
+             VALUES (:code, :title, :mode, :sym, :uid, :dm, :ms, :rv, :rva, :ca, :now)"
         );
         $stmt->execute([
+            ':now'   => date('Y-m-d H:i:s'),
             ':code'  => $code,
             ':title' => $title,
             ':mode'  => $mode,
@@ -149,10 +151,11 @@ class WordCloudManager
 
         $stmt = $this->db->prepare(
             "INSERT INTO wordcloud_sessions
-                (session_code, title, mode, predefined_symbols, is_guest, guest_admin_token, expires_at, display_mode, max_symbols, results_visibility, results_visible_at, closes_at)
-             VALUES (:code, :title, :mode, :sym, 1, :tok, :exp, :dm, :ms, :rv, :rva, :ca)"
+                (session_code, title, mode, predefined_symbols, is_guest, guest_admin_token, expires_at, display_mode, max_symbols, results_visibility, results_visible_at, closes_at, created_at)
+             VALUES (:code, :title, :mode, :sym, 1, :tok, :exp, :dm, :ms, :rv, :rva, :ca, :now)"
         );
         $stmt->execute([
+            ':now'   => date('Y-m-d H:i:s'),
             ':code'  => $code,
             ':title' => $title,
             ':mode'  => $mode,
@@ -245,13 +248,19 @@ class WordCloudManager
         }
 
         $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
+        // Aggregation in Unterabfrage: kompatibel mit ONLY_FULL_GROUP_BY (MariaDB/MySQL)
         $sql   = "SELECT s.*,
-                         COUNT(DISTINCT v.participant_token) AS participant_count,
-                         COUNT(v.id)                         AS total_votes
+                         COALESCE(v.participant_count, 0) AS participant_count,
+                         COALESCE(v.total_votes, 0)       AS total_votes
                   FROM wordcloud_sessions s
-                  LEFT JOIN wordcloud_votes v ON v.session_id = s.id
+                  LEFT JOIN (
+                      SELECT session_id,
+                             COUNT(DISTINCT participant_token) AS participant_count,
+                             COUNT(*)                          AS total_votes
+                      FROM wordcloud_votes
+                      GROUP BY session_id
+                  ) v ON v.session_id = s.id
                   $where
-                  GROUP BY s.id
                   ORDER BY s.created_at DESC";
 
         $stmt = $params ? $this->db->prepare($sql) : $this->db->query($sql);
@@ -314,8 +323,21 @@ class WordCloudManager
         return $this->setStatus($id, 'closed');
     }
 
-    public function reopenSession(int $id): bool
+    /** Wieder öffnen; abgelaufene Schließzeit wird entfernt, sonst schließt die Wartung sofort wieder */
+    public function reopenSession(int $id, bool $extendGuestExpiry = false): bool
     {
+        $now = date('Y-m-d H:i:s');
+        $this->db->prepare(
+            "UPDATE wordcloud_sessions SET closes_at = NULL
+             WHERE id = :id AND closes_at IS NOT NULL AND closes_at <= :now"
+        )->execute([':id' => $id, ':now' => $now]);
+        if ($extendGuestExpiry) {
+            $hours = max(1, (int) $this->getSetting('guest_session_hours', '24'));
+            $this->db->prepare(
+                "UPDATE wordcloud_sessions SET expires_at = :exp
+                 WHERE id = :id AND is_guest = 1 AND expires_at IS NOT NULL AND expires_at <= :now"
+            )->execute([':exp' => date('Y-m-d H:i:s', time() + $hours * 3600), ':id' => $id, ':now' => $now]);
+        }
         return $this->setStatus($id, 'active');
     }
 
@@ -376,57 +398,70 @@ class WordCloudManager
     // Abstimmung
     // =========================================================
 
-    public function toggleVote(int $sessionId, string $token, int $arasaacId, string $label, string $imageUrl = ''): array
+    /** Sitzung nimmt Stimmen an (Status aktiv, Schließzeit/Gast-Ablauf nicht überschritten) */
+    public static function isSessionOpen(array $session): bool
+    {
+        $now = date('Y-m-d H:i:s');
+        if (($session['status'] ?? '') !== 'active') return false;
+        if (!empty($session['closes_at']) && $session['closes_at'] <= $now) return false;
+        return !self::isGuestExpired($session);
+    }
+
+    public static function isGuestExpired(array $session): bool
+    {
+        return !empty($session['is_guest']) && !empty($session['expires_at'])
+            && $session['expires_at'] <= date('Y-m-d H:i:s');
+    }
+
+    public function toggleVote(string $code, string $token, int $arasaacId): array
     {
         $stmt = $this->db->prepare(
-            "SELECT status, mode, max_symbols, predefined_symbols FROM wordcloud_sessions WHERE id = :id"
+            "SELECT id, status, mode, max_symbols, predefined_symbols, closes_at, is_guest, expires_at
+             FROM wordcloud_sessions WHERE session_code = :code"
         );
-        $stmt->execute([':id' => $sessionId]);
+        $stmt->execute([':code' => strtoupper($code)]);
         $session = $stmt->fetch();
 
         if (!$session) {
             return ['success' => false, 'voted' => false, 'error' => 'Sitzung nicht gefunden'];
         }
-        if ($session['status'] !== 'active') {
+        if (!self::isSessionOpen($session)) {
             return ['success' => false, 'voted' => false, 'error' => 'Sitzung ist geschlossen'];
         }
+        $sessionId = (int) $session['id'];
 
-        // Vorgegebene Symbole: Label und Bild immer aus der Sitzung übernehmen
-        $preset = null;
-        foreach ($this->decodeSymbols($session['predefined_symbols']) as $sym) {
-            if ((int) ($sym['arasaac_id'] ?? 0) === $arasaacId) { $preset = $sym; break; }
-        }
-        if ($preset) {
-            $label    = (string) $preset['label'];
-            $imageUrl = (string) ($preset['image_url'] ?? '');
-        } elseif ($session['mode'] === 'symbols' || $arasaacId < 0) {
-            return ['success' => false, 'voted' => false, 'error' => 'Symbol nicht verfügbar'];
-        } else {
-            $imageUrl = self::sanitizeImageUrl($arasaacId, $imageUrl);
-        }
-
-        $check = $this->db->prepare(
-            "SELECT id FROM wordcloud_votes
+        // Eigene Stimme zurückziehen ist immer möglich
+        $del = $this->db->prepare(
+            "DELETE FROM wordcloud_votes
              WHERE session_id = :sid AND participant_token = :tok AND arasaac_id = :aid"
         );
-        $check->execute([':sid' => $sessionId, ':tok' => $token, ':aid' => $arasaacId]);
-
-        if ($check->fetch()) {
-            $this->db->prepare(
-                "DELETE FROM wordcloud_votes
-                 WHERE session_id = :sid AND participant_token = :tok AND arasaac_id = :aid"
-            )->execute([':sid' => $sessionId, ':tok' => $token, ':aid' => $arasaacId]);
+        $del->execute([':sid' => $sessionId, ':tok' => $token, ':aid' => $arasaacId]);
+        if ($del->rowCount() > 0) {
             return ['success' => true, 'voted' => false];
         }
 
-        // Limit pro Teilnehmer prüfen
-        $maxVotes = (int)($session['max_symbols'] ?? 0);
+        // Neue Stimme: Beschriftung und Bild nie vom Client übernehmen
+        $symbol = null;
+        foreach ($this->decodeSymbols($session['predefined_symbols']) as $sym) {
+            if ((int) ($sym['arasaac_id'] ?? 0) === $arasaacId) {
+                $symbol = ['label' => (string) $sym['label'], 'image_url' => (string) ($sym['image_url'] ?? '')];
+                break;
+            }
+        }
+        if (!$symbol && $session['mode'] !== 'symbols' && $arasaacId > 0) {
+            $symbol = $this->getCachedSymbol($arasaacId);
+        }
+        if (!$symbol) {
+            return ['success' => false, 'voted' => false, 'error' => 'Symbol nicht verfügbar'];
+        }
+
+        $maxVotes = (int) ($session['max_symbols'] ?? 0);
         if ($maxVotes > 0) {
             $cnt = $this->db->prepare(
                 "SELECT COUNT(*) FROM wordcloud_votes WHERE session_id = :sid AND participant_token = :tok"
             );
             $cnt->execute([':sid' => $sessionId, ':tok' => $token]);
-            if ((int)$cnt->fetchColumn() >= $maxVotes) {
+            if ((int) $cnt->fetchColumn() >= $maxVotes) {
                 return ['success' => false, 'voted' => false,
                         'error' => 'Limit: maximal ' . $maxVotes . ' Auswahl' . ($maxVotes !== 1 ? 'en' : '')];
             }
@@ -434,36 +469,74 @@ class WordCloudManager
 
         try {
             $this->db->prepare(
-                "INSERT INTO wordcloud_votes (session_id, participant_token, arasaac_id, label, image_url)
-                 VALUES (:sid, :tok, :aid, :label, :img)"
+                "INSERT INTO wordcloud_votes (session_id, participant_token, arasaac_id, label, image_url, voted_at)
+                 VALUES (:sid, :tok, :aid, :label, :img, :at)"
             )->execute([
                 ':sid'   => $sessionId,
                 ':tok'   => $token,
                 ':aid'   => $arasaacId,
-                ':label' => mb_substr($label, 0, 80),
-                ':img'   => $imageUrl !== '' ? $imageUrl : null,
+                ':label' => mb_substr($symbol['label'], 0, 80),
+                ':img'   => self::sanitizeImageUrl($arasaacId, $symbol['image_url']) ?: null,
+                ':at'    => date('Y-m-d H:i:s'),
             ]);
         } catch (\PDOException $e) {
-            // Unique constraint: concurrent click already inserted — treat as voted
+            // Unique constraint: paralleler Klick hat die Stimme bereits angelegt
             if (str_starts_with((string) $e->getCode(), '23')) {
                 return ['success' => true, 'voted' => true];
             }
             throw $e;
         }
+
+        if (!empty($session['is_guest']) && $this->getSetting('guest_expiry_mode', 'creation') === 'activity') {
+            $hours = max(1, (int) $this->getSetting('guest_session_hours', '24'));
+            $this->db->prepare("UPDATE wordcloud_sessions SET expires_at = :exp WHERE id = :id")
+                ->execute([':exp' => date('Y-m-d H:i:s', time() + $hours * 3600), ':id' => $sessionId]);
+        }
         return ['success' => true, 'voted' => true];
     }
 
-    public function getCloudData(int $sessionId): array
+    /** Symbol aus dem Suchergebnis-Cache (gefüllt durch searchArasaac) */
+    private function getCachedSymbol(int $arasaacId): ?array
+    {
+        try {
+            $stmt = $this->db->prepare("SELECT label, image_url FROM wordcloud_symbols WHERE arasaac_id = :id");
+            $stmt->execute([':id' => $arasaacId]);
+            $row = $stmt->fetch();
+            return $row ? ['label' => (string) $row['label'], 'image_url' => (string) $row['image_url']] : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Ergebnis pro Symbol. Bei vordefinierten Symbolen gelten immer die aktuelle
+     * Beschriftung und das aktuelle Bild der Sitzung.
+     */
+    public function getCloudData(int $sessionId, array $predefinedSymbols = []): array
     {
         $stmt = $this->db->prepare(
-            "SELECT arasaac_id, label, COUNT(*) AS vote_count, MAX(image_url) AS image_url
+            "SELECT arasaac_id, MAX(label) AS label, COUNT(*) AS vote_count, MAX(image_url) AS image_url
              FROM wordcloud_votes
              WHERE session_id = :sid
-             GROUP BY arasaac_id, label
-             ORDER BY vote_count DESC, label ASC"
+             GROUP BY arasaac_id"
         );
         $stmt->execute([':sid' => $sessionId]);
-        return $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+
+        $presetLabels = [];
+        foreach ($predefinedSymbols as $sym) {
+            $presetLabels[(int) ($sym['arasaac_id'] ?? 0)] = (string) ($sym['label'] ?? '');
+        }
+        foreach ($rows as &$row) {
+            $aid = (int) $row['arasaac_id'];
+            $row['arasaac_id'] = $aid;
+            $row['vote_count'] = (int) $row['vote_count'];
+            if (($presetLabels[$aid] ?? '') !== '') $row['label'] = $presetLabels[$aid];
+            $row['image_url'] = self::resolveImageUrl($predefinedSymbols, $aid, $row['image_url']);
+        }
+        unset($row);
+        usort($rows, fn($x, $y) => [$y['vote_count'], $x['label']] <=> [$x['vote_count'], $y['label']]);
+        return $rows;
     }
 
     public function getParticipantVotes(int $sessionId, string $token): array
@@ -478,15 +551,12 @@ class WordCloudManager
 
     public function activeParticipants(int $sessionId): int
     {
-        $timeExpr = DB::getType() === 'sqlite'
-            ? "datetime('now', '-5 minutes')"
-            : "DATE_SUB(NOW(), INTERVAL 5 MINUTE)";
         $stmt = $this->db->prepare(
             "SELECT COUNT(DISTINCT participant_token) AS n
              FROM wordcloud_votes
-             WHERE session_id = :sid AND voted_at >= {$timeExpr}"
+             WHERE session_id = :sid AND voted_at >= :since"
         );
-        $stmt->execute([':sid' => $sessionId]);
+        $stmt->execute([':sid' => $sessionId, ':since' => date('Y-m-d H:i:s', time() - 300)]);
         return (int) $stmt->fetchColumn();
     }
 
@@ -531,14 +601,30 @@ class WordCloudManager
                     fn($k) => is_string($k) && $k !== ''
                 ));
             }
-            if (empty($keywords) && !empty($item['label']))       $keywords[] = $item['label'];
-            if (empty($keywords) && !empty($item['description'])) $keywords[] = $item['description'];
+            if (empty($keywords) && is_string($item['label'] ?? null) && $item['label'] !== '')             $keywords[] = $item['label'];
+            if (empty($keywords) && is_string($item['description'] ?? null) && $item['description'] !== '') $keywords[] = $item['description'];
+            if (empty($keywords)) continue;
 
             $results[] = [
                 'id'        => $numericId,
-                'keywords'  => $keywords,
+                'keywords'  => array_slice($keywords, 0, 8),
                 'image_url' => $imageUrl,
             ];
+        }
+
+        // Treffer merken: Stimmen für gesuchte Symbole übernehmen Beschriftung/Bild nur von hier
+        try {
+            $this->db->beginTransaction();
+            $up = $this->db->prepare(
+                "REPLACE INTO wordcloud_symbols (arasaac_id, label, image_url, updated_at) VALUES (:id, :l, :u, :t)"
+            );
+            foreach ($results as $r) {
+                $up->execute([':id' => $r['id'], ':l' => mb_substr($r['keywords'][0], 0, 80), ':u' => $r['image_url'], ':t' => time()]);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            error_log('Wortwolke: Symbol-Cache: ' . $e->getMessage());
         }
         return $results;
     }

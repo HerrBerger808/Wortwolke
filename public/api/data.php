@@ -1,52 +1,30 @@
 <?php
 /**
  * Aktuelle Cloud-Daten abrufen (Polling)
- * GET /api/data.php?session_id=123&token=xxxxx
+ * GET /api/data.php?code=XXXXXX&token=xxxxx
  * Kein Login erforderlich.
  */
 define('APP_ROOT', dirname(__DIR__, 2));
+define('NO_SESSION', true);
 require_once APP_ROOT . '/includes/bootstrap.php';
 
-$sessionId = (int) ($_GET['session_id'] ?? 0);
-$token     = is_string($_GET['token'] ?? null) ? trim($_GET['token']) : '';
-
-if ($sessionId <= 0) {
-    jsonResponse(['error' => 'Ungültige session_id'], 400);
-}
+$code  = is_string($_GET['code'] ?? null)  ? strtoupper(trim($_GET['code'])) : '';
+$token = is_string($_GET['token'] ?? null) ? trim($_GET['token']) : '';
 
 $mgr     = new WordCloudManager();
-$session = $mgr->getSession($sessionId);
+$session = preg_match('/^[A-Z0-9]{4,8}$/', $code) ? $mgr->getSessionByCode($code) : null;
 
 if (!$session) {
     jsonResponse(['error' => 'Sitzung nicht gefunden'], 404);
 }
 
+$sessionId      = (int) $session['id'];
 $resultsVisible = $mgr->areResultsVisible($session);
-$items          = $resultsVisible ? $mgr->getCloudData($sessionId) : [];
-$myVotes        = (WordCloudManager::isValidToken($token))
-                  ? $mgr->getParticipantVotes($sessionId, $token)
-                  : [];
-$participants   = $mgr->activeParticipants($sessionId);
-
-// Bild-URLs aller vordefinierten Symbole nachschlagen (positive BildWort-IDs + negative Upload-IDs)
-$customUrls = [];
-foreach ($session['predefined_symbols'] as $sym) {
-    $aid = (int) $sym['arasaac_id'];
-    if ($aid !== 0 && !empty($sym['image_url'])) {
-        $customUrls[$aid] = $sym['image_url'];
-    }
-}
-foreach ($items as &$item) {
-    $aid = (int) $item['arasaac_id'];
-    $url = $customUrls[$aid] ?? (string) ($item['image_url'] ?? '');
-    $item['image_url'] = WordCloudManager::sanitizeImageUrl($aid, $url) ?: null;
-}
-unset($item);
 
 jsonResponse([
-    'status'          => $session['status'],
+    'status'          => WordCloudManager::isSessionOpen($session) ? 'active' : 'closed',
     'results_visible' => $resultsVisible,
-    'items'           => $items,
-    'my_votes'        => $myVotes,
-    'participants'    => $participants,
+    'items'           => $resultsVisible ? $mgr->getCloudData($sessionId, $session['predefined_symbols']) : [],
+    'my_votes'        => WordCloudManager::isValidToken($token) ? $mgr->getParticipantVotes($sessionId, $token) : [],
+    'participants'    => $mgr->activeParticipants($sessionId),
 ]);

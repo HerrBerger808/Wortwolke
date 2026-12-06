@@ -84,27 +84,30 @@ class Auth
         $username = trim($username);
         if ($username === '' || $password === '') return false;
 
+        $user = null;
         try {
             $pdo  = DB::get();
             $stmt = $pdo->prepare(
                 "SELECT id, password_hash, is_admin FROM wordcloud_users WHERE username = :u LIMIT 1"
             );
             $stmt->execute([':u' => $username]);
-            $user = $stmt->fetch();
+            $user = $stmt->fetch() ?: null;
             if ($user && password_verify($password, $user['password_hash'])) {
                 self::clearFailures($username);
                 self::startSession($username, (int) $user['id'], (bool) $user['is_admin']);
                 return true;
             }
-            if (!$user && $username !== 'admin') {
-                password_verify($password, self::DUMMY_HASH);
-            }
         } catch (\Throwable $e) {
             // Tabelle noch nicht vorhanden – Fallback unten
         }
 
-        // Fallback auf ADMIN_HASH in config.php (nur Benutzername "admin")
-        if ($username === 'admin' && defined('ADMIN_HASH') && password_verify($password, ADMIN_HASH)) {
+        // Fallback auf ADMIN_HASH in config.php – nur solange kein DB-Benutzer "admin" existiert,
+        // sonst bliebe das Installations-Passwort nach einer Passwortänderung gültig
+        $useFallback = $username === 'admin' && !$user && defined('ADMIN_HASH');
+        if (!$user && !$useFallback) {
+            password_verify($password, self::DUMMY_HASH);
+        }
+        if ($useFallback && password_verify($password, ADMIN_HASH)) {
             self::clearFailures($username);
             self::startSession('admin', 0, true);
             return true;

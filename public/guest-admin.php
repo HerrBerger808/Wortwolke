@@ -45,7 +45,7 @@ if ($session && $_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             match ($action) {
                 'close'  => $mgr->closeSession((int)$session['id']),
-                'reopen' => $mgr->reopenSession((int)$session['id']),
+                'reopen' => WordCloudManager::isGuestExpired($session) ? null : $mgr->reopenSession((int)$session['id']),
                 'reset'  => $mgr->resetVotes((int)$session['id']),
                 default  => null,
             };
@@ -65,13 +65,12 @@ if (empty($_SESSION[$csrfKey])) {
 }
 $csrfToken = $_SESSION[$csrfKey];
 
-$host    = $_SERVER['HTTP_HOST'] ?? '';
-$baseUrl = 'https://' . $host;
+$baseUrl = appBaseUrl();
 
-$cloudData    = $session ? $mgr->getCloudData((int)$session['id']) : [];
+$cloudData    = $session ? $mgr->getCloudData((int)$session['id'], $session['predefined_symbols']) : [];
 $participants = $session ? $mgr->activeParticipants((int)$session['id']) : 0;
 $totalVotes   = array_sum(array_column($cloudData, 'vote_count'));
-$isActive     = $session && $session['status'] === 'active';
+$isActive     = $session && WordCloudManager::isSessionOpen($session);
 
 // Ablauf-Infos
 $expiresTs  = $session && $session['expires_at'] ? strtotime($session['expires_at']) : null;
@@ -268,7 +267,7 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
             <div class="card-body px-3 py-2">
                 <?php foreach ($cloudData as $i => $row):
                     $aid    = (int)$row['arasaac_id'];
-                    $imgUrl = WordCloudManager::resolveImageUrl($session['predefined_symbols'], $aid, $row['image_url'] ?? null);
+                    $imgUrl = $row['image_url'];
                     $pct    = $maxVotes > 0 ? round($row['vote_count'] / $maxVotes * 100) : 0;
                     $rank   = $i + 1;
                     $medals = ['🥇','🥈','🥉'];
@@ -349,6 +348,10 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
                     <button type="submit" class="btn btn-warning action-btn w-100"
                             onclick="return confirm('Abstimmung schließen?')">
                         <i class="bi bi-stop-circle me-2"></i>Abstimmung schließen
+                    </button>
+                    <?php elseif ($expiredNow): ?>
+                    <button type="button" class="btn btn-secondary action-btn w-100" disabled>
+                        <i class="bi bi-hourglass-bottom me-2"></i>Sitzung abgelaufen
                     </button>
                     <?php else: ?>
                     <input type="hidden" name="action" value="reopen">
