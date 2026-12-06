@@ -135,9 +135,7 @@ function renderSymbols() {
     empty.classList.toggle('d-none', symbols.length > 0);
 
     symbols.forEach((sym, idx) => {
-        const imgSrc = sym.image_url
-            ? sym.image_url
-            : `https://symbole.urff.app/${sym.id}/${sym.id}_300.png`;
+        const imgSrc = sym.image_url || 'data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2272%22 height%3D%2272%22%3E%3Crect width%3D%2272%22 height%3D%2272%22 fill%3D%22%23dee2e6%22 rx%3D%224%22%2F%3E%3C%2Fsvg%3E';
         const d = document.createElement('div');
         d.className = 'sym-card-admin';
         d.innerHTML = `
