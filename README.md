@@ -1,50 +1,83 @@
-# ARASAAC Wortwolke
+# Wortwolke
 
-Kollaboratives Wortwolken-Tool mit [ARASAAC](https://arasaac.org/)-Symbolen für den schulischen Einsatz.
+Kollaboratives Wortwolken-Tool mit Piktogrammen aus der [BildWort-API](https://symbole.urff.app) für den schulischen Einsatz.
+
+Teilnehmer stimmen über Symbole ab, die Wolke wächst live im Browser – kein Account, kein App-Download.
+
+---
 
 ## Features
 
-- **Vorlesefunktion** – Text-to-Speech liest das Ergebnis auf Knopfdruck vor (Web Speech API, kein Server nötig)
-- **Drei Darstellungsmodi** (einstellbar pro Sitzung):
-  - **Wolke** – Spiralförmig, Größe nach Stimmenzahl
-  - **Reihe** – Von groß nach klein nebeneinander
-  - **Umfrage** – Rangliste mit Platz und Stimmenzahl je Zeile
-- **Drei Eingabe-Modi**:
-  - **Nur Symbole** – Admin gibt bis zu 50 ARASAAC-Symbole mit eigenen Beschriftungen vor
-  - **Nur Suche** – Teilnehmer suchen selbst nach ARASAAC-Symbolen
-  - **Beides** – Vorgegebene Symbole und freie Suche gleichzeitig
-- **Kollaborativ** – Wolke aktualisiert sich alle 3 Sekunden für alle Teilnehmer live
-- **Anonym** – Teilnehmer benötigen keinen Account; Stimmen werden per Browser-Token verfolgt
-- **Gastsitzungen** – Eigene Sitzungen ohne Admin-Login erstellen
-- **Toggle** – Nochmaliges Klicken zieht die Stimme zurück
-- **Einfache Einrichtung** – Installations-Assistent mit MySQL- und SQLite-Option
+**Abstimmung**
+- Drei Eingabe-Modi: *Nur Symbole* (Vorgabe), *Nur Suche* (freie Symbolsuche), *Beides*
+- Eigene Bilder hochladen (JPG, PNG, GIF, WEBP) als Alternative zu Piktogrammen
+- Nochmaliges Klicken zieht die Stimme zurück (Toggle)
+- Optionales Limit: max. N Symbole pro Teilnehmer
+
+**Ergebnis-Darstellung** (einstellbar pro Sitzung)
+- **Wolke** – Spiralförmig, Größe nach Stimmenzahl
+- **Reihe** – Von groß nach klein nebeneinander
+- **Umfrage** – Rangliste mit Platz und Stimmenzahl je Zeile
+
+**Ergebnis-Sichtbarkeit**
+- *Sofort* – Ergebnis ab dem ersten Klick sichtbar
+- *Nach Freigabe* – Admin gibt manuell frei
+- *Ab Datum* – Automatische Freigabe zu einem festgelegten Zeitpunkt
+
+**Sitzungsverwaltung**
+- Gastsitzungen – Lehrer erstellen eigene Sitzungen ohne Admin-Login über `/guest.php`
+- Automatisches Schließen der Abstimmung zu einem einstellbaren Zeitpunkt
+- Stimmen zurücksetzen ohne Sitzung zu löschen
+- Ergebnisse exportieren (CSV)
+
+**Einbettung (iFrame)**
+
+Jede Sitzung kann über drei verschiedene Links eingebettet werden:
+
+| Typ | URL | Beschreibung |
+|-----|-----|--------------|
+| Nur Abgabe | `/join.php?code=XXXX&embed=1&hidecloud=1` | Nur die Abstimmungs-Schaltflächen, keine Wolke |
+| Nur Ergebnis | `/results.php?code=XXXX&embed=1` | Nur die Ergebnis-Wolke, kein Abstimmungsbereich |
+| Abgabe → Ergebnis | `/join.php?code=XXXX&embed=1` | Abstimmung und Wolke kombiniert |
+
+Die Embed-Codes werden im Admin-Bereich und in der Gastadmin-Ansicht als fertige `<iframe>`-Snippets angezeigt.
+
+**Weitere Features**
+- Vorlesefunktion (Web Speech API, kein Server nötig)
+- Lokales Bild-Caching – externe Piktogramme werden beim ersten Aufruf lokal gespeichert
+- Kollaborativ – Wolke aktualisiert sich automatisch alle 3 Sekunden für alle Teilnehmer
+- Vollständig anonym – kein Account, Stimmen werden per Browser-Token verfolgt
+- Passwörter mit bcrypt (cost 12) gehashed und gesaltet
+
+---
 
 ## Voraussetzungen
 
-- PHP ≥ 8.0 mit `pdo_mysql` **oder** `pdo_sqlite` Extension
+- PHP ≥ 8.0 mit `pdo_mysql` **oder** `pdo_sqlite` Extension sowie `curl`
 - MariaDB / MySQL ≥ 10.3 **oder** SQLite (kein separater Server nötig)
 - Apache mit `mod_rewrite` und `mod_headers`
-- Internetzugang (für ARASAAC-API und CDN-Bilder)
+
+---
 
 ## Installation
 
-### Option A: SQLite (einfachste Option)
+### Option A – SQLite (empfohlen für einfache Setups)
 
 Kein separater Datenbankserver nötig – ideal für kleine Schulinstallationen.
 
 ```bash
 git clone <repo-url> /var/www/html/wortwolke
-# Schreibrechte für www-data auf das Datenverzeichnis setzen:
-chown www-data:www-data /var/www/html/wortwolke
+chown -R www-data:www-data /var/www/html/wortwolke
 ```
 
-Dann `https://ihre-domain.de/install.php` aufrufen und **SQLite** wählen.
+Dann `https://ihre-domain.de/install.php` aufrufen und **SQLite** wählen.  
 Der Assistent legt die Datenbankdatei automatisch unter `data/wordcloud.sqlite` an.
 
-### Option B: MySQL / MariaDB
+### Option B – MySQL / MariaDB
 
 ```bash
 git clone <repo-url> /var/www/html/wortwolke
+chown -R www-data:www-data /var/www/html/wortwolke
 ```
 
 Datenbankbenutzer anlegen:
@@ -56,11 +89,23 @@ FLUSH PRIVILEGES;
 
 Dann `https://ihre-domain.de/install.php` aufrufen und **MySQL/MariaDB** wählen.
 
-### Apache-Konfiguration (beide Optionen)
+### Konfiguration per Hand (optional)
 
-> **Wichtig:** Der DocumentRoot muss auf den Unterordner `public/` zeigen,
-> nicht auf das Repo-Root. So bleiben `includes/`, `config.php` und die
-> SQLite-Datei außerhalb der Web-Reichweite.
+Statt dem Assistenten kann `config.example.php` kopiert und angepasst werden:
+
+```bash
+cp config.example.php config.php
+```
+
+Admin-Passwort-Hash erzeugen:
+```bash
+php -r "echo password_hash('meinPasswort', PASSWORD_BCRYPT, ['cost'=>12]);"
+```
+
+### Apache-Konfiguration
+
+> **Wichtig:** Der `DocumentRoot` muss auf den Unterordner `public/` zeigen,
+> damit `includes/`, `config.php` und die SQLite-Datei nicht über das Web erreichbar sind.
 
 ```apache
 <VirtualHost *:80>
@@ -71,65 +116,105 @@ Dann `https://ihre-domain.de/install.php` aufrufen und **MySQL/MariaDB** wählen
         AllowOverride All
         Require all granted
     </Directory>
-
-    # SQLite-Datenbankdatei und Konfiguration explizit sperren
-    <Directory /var/www/html/wortwolke/data>
-        Require all denied
-    </Directory>
 </VirtualHost>
 ```
 
+---
+
 ## Verwendung
 
+### Für Admins
+
+1. `/admin/` aufrufen und anmelden
+2. **Neue Sitzung** erstellen – Titel, Modus und ggf. Symbole festlegen
+3. Den 6-stelligen Code (z.B. `K4MN7R`) an Teilnehmer weitergeben oder direkt den Link teilen
+4. Sitzung bei Bedarf schließen, Stimmen zurücksetzen oder Ergebnisse freigeben
+
+### Für Lehrer ohne Admin-Account
+
+`/guest.php` aufrufen → Gastsitzung erstellen → Gastadmin-Link speichern.  
+Über den Gastadmin-Link können Sitzung verwaltet und Embed-Codes abgerufen werden.
+
+### Für Teilnehmer
+
+`/` aufrufen, Code eingeben oder den direkten Link `/join.php?code=XXXX` öffnen.
+
+---
+
+## URLs im Überblick
+
 | URL | Beschreibung |
-|---|---|
+|-----|--------------|
 | `/` | Startseite – Code eingeben |
-| `/join.php?code=XXXXXX` | Teilnehmer-Ansicht |
-| `/admin/` | Admin-Bereich |
+| `/join.php?code=XXXX` | Teilnehmer-Abstimmungsansicht |
+| `/results.php?code=XXXX` | Ergebnis-Ansicht (nur Wolke) |
+| `/guest.php` | Gastsitzung erstellen |
+| `/guest-admin.php?token=…` | Gastsitzung verwalten |
+| `/admin/` | Admin-Übersicht |
 | `/admin/login.php` | Admin-Anmeldung |
-| `/install.php` | Installations-Assistent (nur einmalig) |
+| `/install.php` | Installations-Assistent (einmalig) |
 
-### Ablauf
-
-1. Admin öffnet `/admin/` und erstellt eine neue Sitzung
-2. Modus wählen, ggf. Symbole festlegen → **Sitzung erstellen**
-3. Den 6-stelligen Code (z.B. `K4MN7R`) an die Teilnehmer weitergeben
-4. Teilnehmer öffnen `/` oder direkt `/join.php?code=K4MN7R`
-5. Symbole anklicken → Wolke wächst live
-6. Admin kann Sitzung jederzeit schließen, Stimmen zurücksetzen oder löschen
+---
 
 ## Dateistruktur
 
 ```
 /
-├── config.php              # Konfiguration (gitignore – nicht im Web!)
-├── config.example.php      # Beispiel-Konfiguration
-├── includes/               # PHP-Klassen (nicht im Web – außerhalb public/)
-│   ├── bootstrap.php       # Initialisierung
-│   ├── db.php              # Datenbank-Klasse
-│   ├── auth.php            # Admin-Authentifizierung
-│   ├── WordCloudManager.php# Geschäftslogik
+├── config.php              # Konfiguration (nicht eingecheckt, nicht im Web!)
+├── config.example.php      # Vorlage für config.php
+├── includes/               # PHP-Klassen (außerhalb public/ – nicht im Web)
+│   ├── bootstrap.php       # Initialisierung, Session, Helpers
+│   ├── db.php              # Datenbankverbindung (MySQL & SQLite)
+│   ├── auth.php            # Authentifizierung (bcrypt, CSRF)
+│   ├── WordCloudManager.php# Gesamte Geschäftslogik
 │   └── helpers.php         # Hilfsfunktionen
-└── public/                 # ← DocumentRoot (nur dieser Ordner ist im Web)
-    ├── .htaccess
-    ├── index.php           # Startseite (Code-Eingabe)
-    ├── join.php            # Teilnehmer-Ansicht
-    ├── install.php         # Installations-Assistent
+└── public/                 # ← DocumentRoot
+    ├── .htaccess            # Sicherheits-Header, CSP, Rewrite
+    ├── index.php            # Startseite (Code-Eingabe)
+    ├── join.php             # Teilnehmer-Abstimmungsansicht
+    ├── results.php          # Ergebnis-Ansicht (einbettbar)
+    ├── guest.php            # Gastsitzung erstellen
+    ├── guest-admin.php      # Gastsitzung verwalten
+    ├── install.php          # Installations-Assistent
     ├── admin/
-    │   ├── login.php       # Admin-Login
-    │   ├── index.php       # Sitzungs-Übersicht
-    │   ├── create.php      # Neue Sitzung
-    │   ├── edit.php        # Sitzung bearbeiten
-    │   └── action.php      # Schließen / Öffnen / Löschen / Reset
+    │   ├── index.php        # Sitzungs-Übersicht
+    │   ├── login.php        # Anmeldung
+    │   ├── logout.php       # Abmeldung
+    │   ├── create.php       # Neue Sitzung
+    │   ├── edit.php         # Sitzung bearbeiten
+    │   ├── action.php       # Schließen / Öffnen / Löschen / Reset
+    │   ├── export.php       # CSV-Export
+    │   ├── votes.php        # Stimmen-Übersicht
+    │   ├── guests.php       # Gastsitzungen-Übersicht
+    │   ├── users.php        # Benutzerverwaltung
+    │   └── settings.php     # Einstellungen
     ├── api/
-    │   ├── search.php      # ARASAAC-Suchproxy
-    │   ├── vote.php        # Stimme abgeben / zurückziehen
-    │   └── data.php        # Live-Daten für Polling
-    └── assets/css/style.css
+    │   ├── search.php       # BildWort-Suchproxy
+    │   ├── vote.php         # Stimme abgeben / zurückziehen
+    │   ├── data.php         # Live-Daten (Polling)
+    │   ├── upload.php       # Bild-Upload
+    │   └── remove_upload.php# Bild entfernen
+    ├── assets/css/
+    │   ├── style.css        # Eigene Stile
+    │   ├── bootstrap-icons.min.css
+    │   └── fonts/           # Bootstrap Icons Webfonts (lokal, kein CDN)
+    ├── uploads/             # Hochgeladene Bilder (von www-data schreibbar)
+    └── cache/symbols/       # Lokal gecachte Piktogramme (automatisch befüllt)
 ```
+
+---
+
+## Sicherheitshinweise
+
+- `config.php` enthält das Admin-Passwort als bcrypt-Hash (cost 12, automatisch gesaltet) – nie einchecken
+- Der `DocumentRoot` zeigt auf `public/` – Konfig und Datenbankdatei sind nicht über HTTP erreichbar
+- CSRF-Schutz auf allen Admin-Formularen
+- Passwörter werden ausschließlich mit `password_hash` / `password_verify` verarbeitet
+- Content Security Policy via `.htaccess` – externe Verbindungen nur zu `symbole.urff.app`
+
+---
 
 ## Lizenz
 
-ARASAAC-Symbole stehen unter der
-[Creative Commons BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) Lizenz
-© Gobierno de Aragón / ARASAAC – https://arasaac.org
+Piktogramme von [BildWort](https://symbole.urff.app) stehen unter der
+[Creative Commons BY 4.0](https://creativecommons.org/licenses/by/4.0/) Lizenz.
