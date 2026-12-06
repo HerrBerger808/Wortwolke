@@ -13,6 +13,7 @@ Teilnehmer stimmen über Symbole ab, die Wolke wächst live im Browser – kein 
 - Eigene Bilder hochladen (JPG, PNG, GIF, WEBP) als Alternative zu Piktogrammen
 - Nochmaliges Klicken zieht die Stimme zurück (Toggle)
 - Optionales Limit: max. N Symbole pro Teilnehmer
+- „Deine Auswahl“: eigene Stimmen bleiben sichtbar und zurückziehbar, auch wenn die Ergebnisse noch verborgen sind
 
 **Ergebnis-Darstellung** (einstellbar pro Sitzung)
 - **Wolke** – Spiralförmig, Größe nach Stimmenzahl
@@ -256,9 +257,11 @@ location ~* \.(sqlite3?|db|log|bak|sql|lock)$ { deny all; }
     │   ├── vote.php         # Stimme abgeben / zurückziehen
     │   ├── data.php         # Live-Daten (Polling)
     │   ├── upload.php       # Bild-Upload
-    │   └── remove_upload.php# Bild entfernen
+    │   ├── remove_upload.php# Bild entfernen
+    │   └── symbol.php       # Bild-Proxy für Symbolbilder (lokaler Cache, Datenschutz)
     ├── assets/
-    │   ├── css/             # Eigene Stile, Bootstrap Icons + Webfonts
+    │   ├── css/             # Eigene Stile (cloud.css: Ergebnis-Darstellung), Bootstrap Icons + Webfonts
+    │   ├── js/cloud.js      # Gemeinsame Darstellung Wolke/Reihe/Umfrage (join.php, results.php)
     │   └── vendor/          # Bootstrap, qrcode-generator, html2canvas (lokal, kein CDN)
     ├── uploads/             # Hochgeladene Bilder (von www-data schreibbar, keine Skriptausführung)
     └── cache/symbols/       # Lokal gecachte Piktogramme (automatisch befüllt, keine Skriptausführung)

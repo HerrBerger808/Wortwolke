@@ -21,11 +21,14 @@ if (!$session) {
 
 $sessionId      = (int) $session['id'];
 $resultsVisible = $mgr->areResultsVisible($session);
+$myItems        = WordCloudManager::isValidToken($token)
+    ? $mgr->getParticipantVoteItems($sessionId, $token, $session['predefined_symbols']) : [];
 
 jsonResponse([
     'status'          => WordCloudManager::isSessionOpen($session) ? 'active' : 'closed',
     'results_visible' => $resultsVisible,
     'items'           => $resultsVisible ? $mgr->getCloudData($sessionId, $session['predefined_symbols']) : [],
-    'my_votes'        => WordCloudManager::isValidToken($token) ? $mgr->getParticipantVotes($sessionId, $token) : [],
+    'my_votes'        => array_column($myItems, 'arasaac_id'),
+    'my_items'        => $myItems,
     'participants'    => $mgr->activeParticipants($sessionId),
 ]);

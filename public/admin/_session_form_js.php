@@ -6,6 +6,8 @@
 const MAX_SYM = <?= WordCloudManager::MAX_SYMBOLS_ABS ?>;
 function getMax() { return MAX_SYM; }
 let symbols   = <?= $existingJs ?? '[]' ?>;
+// Bereits gespeicherte Upload-Bilder erst beim Speichern aufräumen (Abbrechen muss möglich bleiben)
+const SAVED_IMAGES = new Set(symbols.filter(s => s.id < 0 && s.image_url).map(s => s.image_url));
 let searchTimer = null;
 
 // ---- Initialisierung ----
@@ -52,7 +54,7 @@ function runSearch(q) {
                 d.title     = sym.keywords.join(', ');
                 d.innerHTML = `<img src="${esc(sym.image_url)}" alt="" loading="lazy">
                                <div class="kw">${esc(sym.keywords[0] || '')}</div>`;
-                if (!already) d.addEventListener('click', () => addSymbol(sym));
+                d.addEventListener('click', () => addSymbol(sym));   // addSymbol ignoriert Doppelte
                 results.appendChild(d);
             });
         })
@@ -116,7 +118,8 @@ function removeSymbol(id) {
     symbols = symbols.filter(s => s.id !== id);
     renderSymbols();
     refreshResultsUsed();
-    if (sym && id < 0 && sym.image_url) {
+    // Nur frisch hochgeladene, noch nie gespeicherte Bilder sofort löschen
+    if (sym && id < 0 && sym.image_url && !SAVED_IMAGES.has(sym.image_url)) {
         const csrf = document.querySelector('input[name="csrf_token"]')?.value || '';
         const sid  = typeof SESSION_EDIT_ID !== 'undefined' ? SESSION_EDIT_ID : 0;
         fetch('/api/remove_upload.php', {

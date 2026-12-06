@@ -26,6 +26,7 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
     <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/cloud.css">
     <style>
         html, body { height: 100%; margin: 0; }
         body { display: flex; flex-direction: column; background: #f0f2f8; font-family: system-ui, sans-serif; }
@@ -61,14 +62,6 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
         }
         .cloud-empty i { font-size: 3.5rem; display: block; margin-bottom: 10px; }
 
-        .sym-card {
-            display: inline-flex; flex-direction: column; align-items: center;
-            padding: 6px; cursor: default; border-radius: 10px;
-            transition: transform .15s;
-        }
-        .sym-lbl   { text-align: center; color: #374151; word-break: break-word; max-width: 100px; }
-        .sym-votes { font-size: 10px; color: #9ca3af; }
-
         .statusbar {
             background: #fff; border-top: 1px solid #e5e7eb;
             padding: 6px 20px;
@@ -101,10 +94,14 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
     </span>
 </div>
 
-<div class="cloud-area" id="cloudArea">
+<div class="cloud-area cloud-static" id="cloudArea">
     <div class="cloud-empty" id="cloudEmpty">
         <i class="bi bi-cursor-fill"></i>
         <p>Noch keine Stimmen abgegeben.</p>
+    </div>
+    <div class="cloud-empty d-none" id="cloudNotice">
+        <i class="bi bi-eye-slash-fill"></i>
+        <p id="cloudNoticeText"></p>
     </div>
     <div id="cloudCanvas"></div>
 </div>
@@ -124,160 +121,67 @@ $impressumLink = impressumLink('color:#9ca3af;font-size:11px;text-decoration:non
 
 <?php endif; ?>
 
+<?php if ($session): ?>
+<script src="/assets/js/cloud.js"></script>
 <script>
 (function () {
     'use strict';
 
-    <?php if (!$session): ?>
-    // no session
-    <?php else: ?>
+    const DATA_URL  = <?= json_encode('/api/data.php?code=' . urlencode($session['session_code'])) ?>;
+    const IS_CLOSED = <?= $isClosed ? 'true' : 'false' ?>;
+    const POLL_MS   = <?= defined('POLL_MS') ? (int)POLL_MS : 3000 ?>;
+    let pollTimer   = null;
 
-    const SESSION_ID   = <?= (int)$session['id'] ?>;
-    const DATA_URL     = <?= json_encode('/api/data.php?code=' . urlencode($session['session_code'])) ?>;
-    const DISPLAY_MODE = <?= json_encode($displayMode) ?>;
-    const IS_CLOSED    = <?= $isClosed ? 'true' : 'false' ?>;
-    const POLL_MS      = <?= defined('POLL_MS') ? (int)POLL_MS : 3000 ?>;
+    const view = WortwolkeCloud.create({
+        area:        document.getElementById('cloudArea'),
+        canvas:      document.getElementById('cloudCanvas'),
+        empty:       document.getElementById('cloudEmpty'),
+        displayMode: <?= json_encode($displayMode) ?>,
+        placeholder: <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>,
+    });
 
-    const cloudLayout  = new Map();
-
-    function esc(s) {
-        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-
-    function calcSize(v, mx) {
-        const r = mx > 0 ? v / mx : 0;
-        return { img: Math.round(60 + r * 100), font: Math.round(11 + r * 8) };
-    }
-
-    function getImageUrl(item) {
-        return esc(item.image_url || <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>);
-    }
-
-    function renderCloud(items) {
-        const area   = document.getElementById('cloudArea');
-        const canvas = document.getElementById('cloudCanvas');
-        const empty  = document.getElementById('cloudEmpty');
-        if (!items.length) {
-            empty.classList.remove('d-none');
-            canvas.innerHTML = '';
-            return;
-        }
-        empty.classList.add('d-none');
-        const mx = Math.max(...items.map(i => +i.vote_count), 1);
-
-        if (DISPLAY_MODE === 'list' || DISPLAY_MODE === 'umfrage') {
-            renderList(items, mx, area, canvas);
-        } else {
-            renderWordCloud(items, mx, area, canvas);
+    function notice(text) {
+        const el = document.getElementById('cloudNotice');
+        document.getElementById('cloudNoticeText').textContent = text || '';
+        el.classList.toggle('d-none', !text);
+        if (text) {
+            view.clear();
+            document.getElementById('cloudEmpty').classList.add('d-none');
         }
     }
 
-    function renderList(items, mx, area, canvas) {
-        const areaW = area.clientWidth || 600;
-        canvas.style.cssText =
-            `position:absolute;left:0;top:0;transform-origin:0 0;width:${areaW}px;` +
-            `display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;` +
-            `gap:10px;padding:16px;box-sizing:border-box;`;
-        const sorted = [...items].sort((a, b) => b.vote_count - a.vote_count);
-        canvas.innerHTML = '';
-        sorted.forEach(item => {
-            const aid = +item.arasaac_id;
-            const sz  = calcSize(item.vote_count, mx);
-            const c   = document.createElement('div');
-            c.className = 'sym-card';
-            c.innerHTML = `<img src="${getImageUrl(item)}" alt="" loading="lazy"
-                style="width:${sz.img}px;height:${sz.img}px;object-fit:contain;">
-                <span class="sym-lbl" style="font-size:${sz.font}px;">${esc(item.label)}</span>
-                <span class="sym-votes">${item.vote_count} ×</span>`;
-            canvas.appendChild(c);
-        });
-        autoFit(area, canvas);
-    }
-
-    function renderWordCloud(items, mx, area, canvas) {
-        const areaW = area.clientWidth  || 600;
-        const areaH = area.clientHeight || 400;
-        const sorted = [...items].sort((a, b) => b.vote_count - a.vote_count);
-        const existing = new Set([...canvas.children].map(c => c.dataset.aid));
-        const incoming = new Set(sorted.map(i => String(+i.arasaac_id)));
-
-        [...canvas.children].forEach(c => {
-            if (!incoming.has(c.dataset.aid)) c.remove();
-        });
-
-        sorted.forEach((item, idx) => {
-            const aid = String(+item.arasaac_id);
-            const sz  = calcSize(item.vote_count, mx);
-            let card  = canvas.querySelector(`[data-aid="${aid}"]`);
-            if (!card) {
-                card = document.createElement('div');
-                card.className   = 'sym-card';
-                card.dataset.aid = aid;
-                card.style.position = 'absolute';
-                canvas.appendChild(card);
-            }
-            card.innerHTML = `<img src="${getImageUrl(item)}" alt="" loading="lazy"
-                style="width:${sz.img}px;height:${sz.img}px;object-fit:contain;">
-                <span class="sym-lbl" style="font-size:${sz.font}px;">${esc(item.label)}</span>
-                <span class="sym-votes">${item.vote_count} ×</span>`;
-
-            if (!cloudLayout.has(aid)) {
-                const angle = (idx * 137.5) * Math.PI / 180;
-                const r     = Math.min(areaW, areaH) * 0.08 * Math.sqrt(idx + 1);
-                const x     = Math.max(4, Math.min(areaW - sz.img - 4, (areaW / 2 - sz.img / 2) + r * Math.cos(angle)));
-                const y     = Math.max(4, Math.min(areaH - sz.img - 4, (areaH / 2 - sz.img / 2) + r * Math.sin(angle)));
-                cloudLayout.set(aid, { x, y });
-            }
-            const { x, y } = cloudLayout.get(aid);
-            card.style.left = x + 'px';
-            card.style.top  = y + 'px';
-        });
-        autoFit(area, canvas);
-    }
-
-    function autoFit(area, canvas) {
-        if (!canvas.children.length) return;
-        const areaW = area.clientWidth  || 600;
-        const areaH = area.clientHeight || 400;
-        const cntW  = canvas.scrollWidth  || areaW;
-        const cntH  = canvas.scrollHeight || areaH;
-        const scale = Math.min(areaW / (cntW + 8), areaH / (cntH + 8), 1.5);
-        canvas.style.transform = `scale(${scale})`;
-    }
-
-    // Für geschlossene Sitzungen: einmalig laden
-    if (IS_CLOSED) {
+    function load() {
         fetch(DATA_URL)
-            .then(r => r.json())
-            .then(data => renderCloud(data.items || []))
+            .then(r => {
+                if (r.status === 404) {
+                    clearInterval(pollTimer);
+                    notice('Diese Abstimmung ist nicht mehr verfügbar.');
+                    return null;
+                }
+                return r.ok ? r.json() : null;
+            })
+            .then(data => {
+                if (!data || !Array.isArray(data.items)) return;   // Störung: letzten Stand behalten
+                if (!IS_CLOSED && data.status === 'closed') { location.reload(); return; }
+                if (data.results_visible === false) {
+                    notice('Die Ergebnisse wurden noch nicht freigegeben.');
+                } else {
+                    notice('');
+                    view.render(data.items);
+                }
+                const pi = document.getElementById('participantInfo');
+                if (pi) pi.textContent = (data.participants || 0) + ' Teilnehmer aktiv';
+                const lu = document.getElementById('lastUpdate');
+                if (lu) lu.textContent = new Date().toLocaleTimeString('de');
+            })
             .catch(() => {});
-    } else {
-        // Für aktive Sitzungen: Polling
-        function poll() {
-            fetch(DATA_URL)
-                .then(r => r.json())
-                .then(data => {
-                    if (data.status === 'closed') { location.reload(); return; }
-                    if (data.results_visible !== false) renderCloud(data.items || []);
-                    const pi = document.getElementById('participantInfo');
-                    if (pi) pi.textContent = (data.participants || 0) + ' Teilnehmer aktiv';
-                    const lu = document.getElementById('lastUpdate');
-                    if (lu) lu.textContent = new Date().toLocaleTimeString('de');
-                })
-                .catch(() => {});
-        }
-        poll();
-        setInterval(poll, POLL_MS);
-        window.addEventListener('resize', () => {
-            const canvas = document.getElementById('cloudCanvas');
-            const area   = document.getElementById('cloudArea');
-            if (canvas && area) autoFit(area, canvas);
-        });
     }
 
-    <?php endif; ?>
+    load();
+    if (!IS_CLOSED) pollTimer = setInterval(load, POLL_MS);
 })();
 </script>
+<?php endif; ?>
 
 </body>
 </html>

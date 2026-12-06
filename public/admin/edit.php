@@ -50,8 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $session['results_visible_at'] = $resultsVisibleAt;
     $session['closes_at']          = $closesAt;
 
+    // Symbole auch im Modus „Nur Suche“ behalten – sie werden dort nur nicht angezeigt
     $symbols = [];
-    if ($session['mode'] !== 'search') {
+    {
         $ids       = (array) ($_POST['symbol_id']        ?? []);
         $labels    = (array) ($_POST['symbol_label']     ?? []);
         $imageUrls = (array) ($_POST['symbol_image_url'] ?? []);
@@ -71,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($session['title'])) $errors[] = 'Bitte einen Titel eingeben.';
+    if ($resultsVisibility === 'scheduled' && !$resultsVisibleAt)
+        $errors[] = 'Bitte für „Ergebnisse ab Datum“ einen Zeitpunkt angeben.';
     if ($session['mode'] === 'symbols' && empty($symbols))
         $errors[] = 'Im Modus "Nur Symbole" muss mindestens ein Symbol hinzugefuegt werden.';
 

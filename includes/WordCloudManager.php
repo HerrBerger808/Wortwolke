@@ -102,20 +102,24 @@ class WordCloudManager
     // Einstellungen
     // =========================================================
 
+    /** Pro Anfrage zwischengespeicherte Einstellungen (null = nicht vorhanden) */
+    private static array $settingsCache = [];
+
     public function getSetting(string $key, string $default = ''): string
     {
-        static $cache = [];
-        if (array_key_exists($key, $cache)) return $cache[$key];
-        try {
-            $stmt = $this->db->prepare(
-                "SELECT setting_value FROM wordcloud_settings WHERE setting_key = :k"
-            );
-            $stmt->execute([':k' => $key]);
-            $row = $stmt->fetch();
-            return $cache[$key] = $row ? $row['setting_value'] : $default;
-        } catch (\Throwable $e) {
-            return $default;
+        if (!array_key_exists($key, self::$settingsCache)) {
+            try {
+                $stmt = $this->db->prepare(
+                    "SELECT setting_value FROM wordcloud_settings WHERE setting_key = :k"
+                );
+                $stmt->execute([':k' => $key]);
+                $row = $stmt->fetch();
+                self::$settingsCache[$key] = $row ? (string) $row['setting_value'] : null;
+            } catch (\Throwable $e) {
+                return $default;
+            }
         }
+        return self::$settingsCache[$key] ?? $default;
     }
 
     public function setSetting(string $key, string $value): void
@@ -123,6 +127,7 @@ class WordCloudManager
         $this->db->prepare(
             "REPLACE INTO wordcloud_settings (setting_key, setting_value) VALUES (:k, :v)"
         )->execute([':k' => $key, ':v' => $value]);
+        self::$settingsCache[$key] = $value;
     }
 
     public function areResultsVisible(array $session): bool
@@ -620,6 +625,28 @@ class WordCloudManager
         return $rows;
     }
 
+    /** Eigene Stimmen eines Teilnehmers mit Beschriftung und Bild (für die Anzeige „Deine Auswahl“) */
+    public function getParticipantVoteItems(int $sessionId, string $token, array $predefinedSymbols = []): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT arasaac_id, label, image_url FROM wordcloud_votes
+             WHERE session_id = :sid AND participant_token = :tok ORDER BY id"
+        );
+        $stmt->execute([':sid' => $sessionId, ':tok' => $token]);
+        $presetLabels = [];
+        foreach ($predefinedSymbols as $sym) {
+            $presetLabels[(int) ($sym['arasaac_id'] ?? 0)] = (string) ($sym['label'] ?? '');
+        }
+        return array_map(function (array $row) use ($presetLabels, $predefinedSymbols) {
+            $aid = (int) $row['arasaac_id'];
+            return [
+                'arasaac_id' => $aid,
+                'label'      => ($presetLabels[$aid] ?? '') !== '' ? $presetLabels[$aid] : (string) $row['label'],
+                'image_url'  => self::resolveImageUrl($predefinedSymbols, $aid, $row['image_url']),
+            ];
+        }, $stmt->fetchAll());
+    }
+
     public function getParticipantVotes(int $sessionId, string $token): array
     {
         $stmt = $this->db->prepare(
@@ -899,6 +926,11 @@ class WordCloudManager
 
     private function isImageUsedInAnySession(string $imageUrl, int $excludeId): bool
     {
+        // Auch Stimmen zählen: die Wolke zeigt das Bild, solange es Stimmen dafür gibt
+        $votes = $this->db->prepare("SELECT 1 FROM wordcloud_votes WHERE image_url = :u LIMIT 1");
+        $votes->execute([':u' => $imageUrl]);
+        if ($votes->fetchColumn()) return true;
+
         $sql  = $excludeId
             ? "SELECT predefined_symbols FROM wordcloud_sessions WHERE id != :eid AND predefined_symbols IS NOT NULL"
             : "SELECT predefined_symbols FROM wordcloud_sessions WHERE predefined_symbols IS NOT NULL";

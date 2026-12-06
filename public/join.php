@@ -44,6 +44,7 @@ $presetsJson = $session
     <link rel="stylesheet" href="/assets/vendor/bootstrap.min.css">
     <link rel="stylesheet" href="/assets/css/bootstrap-icons.min.css">
     <link rel="stylesheet" href="/assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/cloud.css">
     <style>
         /* ---- Layout ---- */
         html, body { height: 100%; margin: 0; }
@@ -104,67 +105,11 @@ $presetsJson = $session
             border-bottom: 1px solid #e5e7eb;
             padding: 12px 20px;
             flex-shrink: 0;
+            max-height: 40vh; overflow-y: auto;   /* viele Symbole: Ergebnisbereich bleibt sichtbar */
         }
         .presetbar-label { font-size: 11px; font-weight: 600; text-transform: uppercase;
                            letter-spacing: 1px; color: #9ca3af; margin-bottom: 10px; }
         .preset-row { display: flex; flex-wrap: wrap; gap: 10px; }
-
-        /* ---- Symbol-Karte (allgemein) ---- */
-        .sym-card {
-            display: flex; flex-direction: column; align-items: center;
-            padding: 10px 8px; border-radius: 14px; border: 2px solid #e5e7eb;
-            background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.07);
-            cursor: pointer; user-select: none;
-            transition: border-color .2s, box-shadow .2s, transform .15s;
-            -webkit-tap-highlight-color: transparent;
-        }
-        .sym-card:hover  { border-color: #a5b4fc; box-shadow: 0 5px 16px rgba(79,70,229,.15);
-                           transform: translateY(-2px); }
-        .sym-card:active { transform: scale(.94); }
-        .sym-card.voted  { border-color: #4f46e5; background: #ede9fe; box-shadow: 0 4px 12px rgba(79,70,229,.25); }
-        .sym-card img    { object-fit: contain; display: block;
-                           transition: width .45s ease, height .45s ease; }
-        .sym-lbl { text-align: center; color: #374151; margin-top: 6px; line-height: 1.2;
-                   transition: font-size .45s ease; max-width: 120px; word-break: break-word; }
-        .sym-card.voted .sym-lbl { color: #4f46e5; font-weight: 600; }
-        .sym-votes { font-size: 11px; color: #9ca3af; margin-top: 2px; }
-        .sym-tts { background: #f3f4f6; border: 1px solid #d1d5db; padding: 3px 7px;
-                   font-size: 14px; color: #4b5563; cursor: pointer; border-radius: 7px;
-                   margin-top: 4px; line-height: 1; font-weight: 500;
-                   transition: color .15s, background .15s, border-color .15s, box-shadow .15s; }
-        .sym-tts:hover { color: #4f46e5; background: #ede9fe; border-color: #a5b4fc;
-                         box-shadow: 0 1px 4px rgba(79,70,229,.2); }
-        .sym-tts:active { transform: scale(.9); }
-        .survey-row .sym-tts { margin-top: 0; flex-shrink: 0; align-self: center; }
-
-        /* ---- Umfrage-Darstellung ---- */
-        .survey-row {
-            display: flex; align-items: center; gap: 12px;
-            padding: 10px 14px; margin-bottom: 8px;
-            background: #fff; border-radius: 12px; border: 2px solid #e5e7eb;
-            cursor: pointer; user-select: none;
-            transition: border-color .2s, background .2s;
-            -webkit-tap-highlight-color: transparent;
-        }
-        .survey-row:hover  { border-color: #a5b4fc; background: #f5f3ff; }
-        .survey-row:active { transform: scale(.99); }
-        .survey-row.voted  { border-color: #4f46e5; background: #ede9fe; }
-        .survey-rank { font-size: 1.5rem; font-weight: 800; min-width: 44px;
-                       text-align: center; color: #6b7280; flex-shrink: 0; }
-        .survey-rank.top1 { color: #d97706; }
-        .survey-rank.top2 { color: #9ca3af; }
-        .survey-rank.top3 { color: #92400e; }
-        .survey-img  { width: 54px; height: 54px; object-fit: contain; flex-shrink: 0; }
-        .survey-info { flex: 1; min-width: 0; }
-        .survey-label { font-weight: 600; font-size: .95rem; color: #374151; margin-bottom: 5px;
-                        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .survey-row.voted .survey-label { color: #4f46e5; }
-        .survey-bar-wrap { background: #e5e7eb; border-radius: 4px; height: 10px; }
-        .survey-bar { background: #4f46e5; border-radius: 4px; height: 10px;
-                      transition: width .6s ease; min-width: 4px; }
-        .survey-votes { text-align: right; font-size: 1.3rem; font-weight: 700;
-                        color: #374151; min-width: 52px; flex-shrink: 0; line-height: 1.1; }
-        .survey-votes-lbl { display: block; font-size: 10px; font-weight: 400; color: #9ca3af; }
 
         /* ---- Limit-Anzeige ---- */
         .vote-limit-bar {
@@ -199,17 +144,11 @@ $presetsJson = $session
         }
         .vote-limit-bar.at-limit .vote-limit-msg { color: #d97706; font-weight: 600; }
 
-        /* ---- Limit erreicht: inaktive Symbole ---- */
-        .sym-card.vote-disabled  { opacity: .4; cursor: not-allowed; }
-        .sym-card.vote-disabled:hover  { transform: none; border-color: #e5e7eb;
-                                          box-shadow: 0 2px 8px rgba(0,0,0,.07); background: #fff; }
-        .survey-row.vote-disabled       { opacity: .4; cursor: not-allowed; }
-        .survey-row.vote-disabled:hover { border-color: #e5e7eb; background: #fff; }
-
         /* ---- Wolken-Bereich ---- */
         .cloud-area {
             flex: 1 1 auto; overflow: hidden;
             position: relative;
+            min-height: 240px;
         }
         #cloudCanvas {
             position: absolute; left: 0; top: 0;
@@ -240,8 +179,20 @@ $presetsJson = $session
         body.embed-mode .statusbar { display: none !important; }
         body.embed-mode .presetbar { padding: 6px 10px; }
         body.embed-mode .searchbar { padding: 6px 10px; }
-        /* hidecloud: Wolke während Abstimmung ausblenden */
-        body.hidecloud-mode .cloud-area { display: none !important; }
+        /* hidecloud: Wolke und Zwischenstände während der Abstimmung ausblenden */
+        body.hidecloud-mode .cloud-area,
+        body.hidecloud-mode #presetRow .sym-votes { display: none !important; }
+
+        /* ---- Eigene Auswahl (Such-Stimmen, wenn die Wolke nicht sichtbar ist) ---- */
+        .my-choices { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 8px 20px;
+                      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+        .my-choices-label { font-size: 12px; font-weight: 700; color: #374151; }
+        .my-choices-list  { display: flex; gap: 8px; flex-wrap: wrap; }
+        .my-choice { display: inline-flex; align-items: center; gap: 6px; border: 2px solid #4f46e5;
+                     background: #ede9fe; color: #4f46e5; border-radius: 20px; padding: 3px 10px 3px 4px;
+                     font-size: 13px; font-weight: 600; cursor: pointer; }
+        .my-choice img { width: 26px; height: 26px; object-fit: contain; }
+        .my-choice i   { font-size: 11px; opacity: .7; }
     </style>
 </head>
 <body<?= $embed ? ' class="embed-mode' . ($hidecloud ? ' hidecloud-mode' : '') . '"' : '' ?>>
@@ -323,10 +274,12 @@ $presetsJson = $session
 const PLACEHOLDER_IMG = <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>;
 let closedItems = [];
 fetch('/api/data.php?code=<?= urlencode($session['session_code']) ?>')
-    .then(r => r.json())
+    .then(r => r.ok ? r.json() : null)
     .then(data => {
-        closedItems = data.items || [];
         const c = document.getElementById('finalCloud');
+        if (!data || !Array.isArray(data.items)) { c.innerHTML = '<p class="text-muted">Ergebnis konnte nicht geladen werden.</p>'; return; }
+        if (data.results_visible === false) { c.innerHTML = '<p class="text-muted">Die Ergebnisse wurden noch nicht freigegeben.</p>'; return; }
+        closedItems = data.items;
         if (!closedItems.length) { c.innerHTML = '<p class="text-muted">Keine Stimmen vorhanden.</p>'; return; }
         const mx = Math.max(...closedItems.map(i => +i.vote_count), 1);
         closedItems.forEach(item => {
@@ -476,6 +429,12 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 </div>
 <?php endif; ?>
 
+<!-- Eigene Auswahl (Such-Stimmen) – sichtbar, wenn Wolke/Ergebnisse ausgeblendet sind -->
+<div class="my-choices d-none" id="myChoices">
+    <span class="my-choices-label"><i class="bi bi-check2-circle me-1"></i>Deine Auswahl:</span>
+    <div class="my-choices-list" id="myChoicesList"></div>
+</div>
+
 <?php if (!empty($session['max_symbols'])): ?>
 <!-- Limit-Anzeige -->
 <div class="vote-limit-bar" id="voteLimitBar">
@@ -574,64 +533,24 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 </div>
 
 <!-- Konfiguration & Runtime-JS -->
+<script src="/assets/vendor/html2canvas.min.js"></script>
+<script src="/assets/js/cloud.js"></script>
 <script>
 (function() {
     'use strict';
 
-    const SESSION_ID   = <?= (int)$session['id'] ?>;
-    const SESSION_CODE = <?= json_encode($session['session_code']) ?>;
-    const MODE         = <?= json_encode($mode) ?>;
+    const SESSION_ID      = <?= (int)$session['id'] ?>;
+    const SESSION_CODE    = <?= json_encode($session['session_code']) ?>;
+    const MODE            = <?= json_encode($mode) ?>;
     const PLACEHOLDER_IMG = <?= json_encode(WordCloudManager::PLACEHOLDER_IMG) ?>;
-    const PRESETS      = <?= $presetsJson ?>;
-    const POLL_MS      = <?= defined('POLL_MS') ? (int)POLL_MS : 3000 ?>;
-    const DISPLAY_MODE = <?= json_encode($displayMode) ?>;
-    const MAX_VOTES    = <?= (int)($session['max_symbols'] ?? 0) ?>;
+    const PRESETS         = <?= $presetsJson ?>;
+    const POLL_MS         = <?= defined('POLL_MS') ? (int)POLL_MS : 3000 ?>;
+    const DISPLAY_MODE    = <?= json_encode($displayMode) ?>;
+    const MAX_VOTES       = <?= (int)($session['max_symbols'] ?? 0) ?>;
+    const HIDECLOUD       = <?= $hidecloud ? 'true' : 'false' ?>;
+    const esc             = WortwolkeCloud.esc;
+    const presetIds       = new Set(PRESETS.map(p => p.id));
 
-    let currentZoom = 1.0;
-
-    function autoFit() {
-        const area   = document.getElementById('cloudArea');
-        const canvas = document.getElementById('cloudCanvas');
-        if (!canvas) return;
-        const areaW = area.clientWidth  || 600;
-        const areaH = area.clientHeight || 400;
-
-        if (DISPLAY_MODE === 'list' || DISPLAY_MODE === 'umfrage') {
-            const cntW = canvas.offsetWidth  || areaW;
-            const cntH = canvas.offsetHeight || areaH;
-            if (!cntH) return;
-            const base  = Math.min(areaW / (cntW + 4), areaH / (cntH + 4));
-            const scale = Math.max(0.15, Math.min(base * currentZoom, 4));
-            const tx    = Math.round((areaW - cntW * scale) / 2);
-            const ty    = Math.round((areaH - cntH * scale) / 2);
-            canvas.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
-            return;
-        }
-
-        // Cloud-Modus
-        if (!cloudLayout.size) return;
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        cloudLayout.forEach((pos, aid) => {
-            const c = document.getElementById('c' + aid);
-            if (!c) return;
-            minX = Math.min(minX, pos.x);
-            minY = Math.min(minY, pos.y);
-            maxX = Math.max(maxX, pos.x + (c.offsetWidth  || 100));
-            maxY = Math.max(maxY, pos.y + (c.offsetHeight || 120));
-        });
-        if (!isFinite(minX)) return;
-
-        const PAD   = 16;
-        const cntW  = (maxX - minX) + 2 * PAD;
-        const cntH  = (maxY - minY) + 2 * PAD;
-        const base  = Math.min(areaW / cntW, areaH / cntH);
-        const scale = Math.max(0.15, Math.min(base * currentZoom, 4));
-        const tx    = Math.round(areaW / 2 - (maxX + minX) / 2 * scale);
-        const ty    = Math.round(areaH / 2 - (maxY + minY) / 2 * scale);
-        canvas.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
-    }
-
-    // Mapping eigener Bild-IDs (negativ) → URL
     const imageUrlMap = {};
     PRESETS.forEach(p => { if (p.image_url) imageUrlMap[p.id] = p.image_url; });
     function getImageUrl(aid, url) {
@@ -649,14 +568,29 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     }
 
     /* ---- Zustand ---- */
-    let myVotes    = new Set();
-    let searchTimer = null;
+    let myVotes        = new Set();
+    let myItems        = [];       // eigene Stimmen mit Beschriftung/Bild (vom Server)
+    let lastCloudItems = [];
+    let resultsVisible = true;
+    let searchTimer    = null;
+    let pollTimer      = null;
+    let stopped        = false;
+
+    const cloud = WortwolkeCloud.create({
+        area:        document.getElementById('cloudArea'),
+        canvas:      document.getElementById('cloudCanvas'),
+        empty:       document.getElementById('cloudEmpty'),
+        displayMode: DISPLAY_MODE,
+        placeholder: PLACEHOLDER_IMG,
+        tts:         true,
+        onToggle:    toggleVote,
+        isVoted:     aid => myVotes.has(aid),
+    });
 
     /* ---- Suche ---- */
     const searchInput = document.getElementById('searchInput');
     const searchDrop  = document.getElementById('searchDrop');
     const searchSpin  = document.getElementById('searchSpinner');
-    const searchLang  = document.getElementById('searchLang');
 
     if (searchInput) {
         searchInput.addEventListener('input', function() {
@@ -671,11 +605,11 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     function doSearch(q) {
         if (searchSpin) searchSpin.classList.remove('d-none');
         fetch('/api/search.php?q=' + encodeURIComponent(q) + '&lang=de')
-            .then(r => r.json())
+            .then(r => r.ok ? r.json() : [])
             .then(data => {
                 if (searchSpin) searchSpin.classList.add('d-none');
                 searchDrop.innerHTML = '';
-                if (!data.length) {
+                if (!Array.isArray(data) || !data.length) {
                     searchDrop.innerHTML = '<small class="text-muted p-1">Keine Treffer.</small>';
                     return;
                 }
@@ -702,6 +636,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     /* ---- Abstimmen ---- */
     function toggleVote(arasaacId) {
+        if (stopped) return;
         if (MAX_VOTES > 0 && !myVotes.has(arasaacId) && myVotes.size >= MAX_VOTES) {
             return; // Limit erreicht – Server würde es ebenfalls ablehnen
         }
@@ -720,43 +655,58 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         .catch(() => alert('Verbindungsfehler beim Abstimmen.'));
     }
 
-    /* ---- Ergebnisse verborgen / sichtbar ---- */
-    function showResultsHidden() {
-        let el = document.getElementById('resultsHiddenMsg');
+    /* ---- Hinweise im Ergebnisbereich ---- */
+    function showNotice(id, icon, title, text) {
+        let el = document.getElementById(id);
         if (!el) {
             el = document.createElement('div');
-            el.id = 'resultsHiddenMsg';
+            el.id = id;
             el.className = 'cloud-empty';
-            el.innerHTML = '<i class="bi bi-eye-slash-fill" style="font-size:3.5rem;color:#a5b4fc;display:block;margin-bottom:10px;"></i>'
-                + '<div style="font-size:.95rem;font-weight:600;color:#374151;">Ergebnisse noch nicht sichtbar</div>'
-                + '<div style="font-size:.8rem;color:#9ca3af;margin-top:4px;">Die Ergebnisse werden vom Organisator freigegeben.</div>';
+            el.innerHTML = `<i class="bi ${icon}" style="font-size:3.5rem;color:#a5b4fc;display:block;margin-bottom:10px;"></i>`
+                + `<div style="font-size:.95rem;font-weight:600;color:#374151;">${esc(title)}</div>`
+                + `<div style="font-size:.8rem;color:#9ca3af;margin-top:4px;">${esc(text)}</div>`;
             document.getElementById('cloudArea')?.appendChild(el);
         }
         el.style.display = '';
-        const canvas = document.getElementById('cloudCanvas');
-        if (canvas) canvas.style.display = 'none';
+        document.getElementById('cloudEmpty')?.classList.add('d-none');
     }
-    function hideResultsHidden() {
-        const el = document.getElementById('resultsHiddenMsg');
+    function hideNotice(id) {
+        const el = document.getElementById(id);
         if (el) el.style.display = 'none';
-        const canvas = document.getElementById('cloudCanvas');
-        if (canvas) canvas.style.display = '';
+    }
+
+    /* ---- Ergebnisse verborgen: keine Zwischenstände mehr zeigen ---- */
+    function showResultsHidden() {
+        lastCloudItems = [];
+        cloud.clear();
+        updatePresetCounts([]);
+        showNotice('resultsHiddenMsg', 'bi-eye-slash-fill', 'Ergebnisse noch nicht sichtbar',
+                   'Die Ergebnisse werden vom Organisator freigegeben.');
     }
 
     /* ---- Polling ---- */
     function pollCloud() {
+        if (stopped) return;
         fetch('/api/data.php?code=' + encodeURIComponent(SESSION_CODE), { headers: { 'X-WC-Token': token } })
-            .then(r => r.json())
+            .then(r => {
+                if (r.status === 404) { stopPolling(); return null; }
+                return r.ok ? r.json() : null;
+            })
             .then(data => {
+                if (!data || !Array.isArray(data.items)) return;   // Störung: letzten Stand behalten
                 if (data.status === 'closed') { location.reload(); return; }
                 myVotes = new Set((data.my_votes || []).map(Number));
-                if (data.results_visible === false) {
+                myItems = data.my_items || [];
+                resultsVisible = data.results_visible !== false;
+                if (!resultsVisible) {
                     showResultsHidden();
                 } else {
-                    hideResultsHidden();
-                    lastCloudItems = data.items || [];
-                    renderCloud(lastCloudItems);
+                    hideNotice('resultsHiddenMsg');
+                    lastCloudItems = data.items;
+                    updatePresetCounts(lastCloudItems);
+                    cloud.render(lastCloudItems);
                 }
+                renderMyChoices();
                 updateVoteUI();
                 updateLive(data.participants || 0);
                 const el = document.getElementById('lastUpdate');
@@ -765,258 +715,56 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
             .catch(() => {});
     }
 
-    /* ---- Positionen persistent (neu platzieren nur bei neuen Karten) ---- */
-    const cloudLayout = new Map();
-
-    /* ---- Reihen-Darstellung (von groß nach klein) ---- */
-    function renderList(items) {
-        const area   = document.getElementById('cloudArea');
-        const canvas = document.getElementById('cloudCanvas');
-        const empty  = document.getElementById('cloudEmpty');
-
-        if (!items.length) {
-            empty.classList.remove('d-none');
-            canvas.innerHTML = '';
-            canvas.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;';
-            return;
-        }
-        empty.classList.add('d-none');
-
-        const areaW = area.clientWidth || 600;
-        canvas.style.cssText =
-            `position:absolute;left:0;top:0;transform-origin:0 0;width:${areaW}px;` +
-            `display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;` +
-            `gap:10px;padding:16px;box-sizing:border-box;`;
-
-        const mx     = Math.max(...items.map(i => +i.vote_count), 1);
-        const sorted = [...items].sort((a, b) => b.vote_count - a.vote_count);
-
-        canvas.innerHTML = '';
-        sorted.forEach(item => {
-            const aid  = +item.arasaac_id;
-            const sz   = calcSize(item.vote_count, mx);
-            const card = document.createElement('div');
-            card.className   = 'sym-card';
-            card.id          = 'c' + aid;
-            card.dataset.aid = String(aid);
-            card.innerHTML   = `
-                <img src="${getImageUrl(aid, item.image_url)}" alt="" loading="lazy"
-                     style="width:${sz.img}px;height:${sz.img}px;object-fit:contain;">
-                <span class="sym-lbl" style="font-size:${sz.font}px;">${esc(item.label)}</span>
-                <span class="sym-votes">${item.vote_count} ×</span>`;
-            const ttsL = makeTtsBtn(item.label);
-            if (ttsL) card.appendChild(ttsL);
-            card.classList.toggle('voted', myVotes.has(aid));
-            card.addEventListener('click', () => toggleVote(aid));
-            canvas.appendChild(card);
-        });
-
-        requestAnimationFrame(autoFit);
+    /** Sitzung gelöscht: Polling beenden und Hinweis zeigen */
+    function stopPolling() {
+        stopped = true;
+        clearInterval(pollTimer);
+        lastCloudItems = [];
+        cloud.clear();
+        updatePresetCounts([]);
+        hideNotice('resultsHiddenMsg');
+        showNotice('sessionGoneMsg', 'bi-x-circle-fill', 'Sitzung nicht mehr verfügbar',
+                   'Diese Abstimmung wurde beendet oder gelöscht.');
+        document.querySelectorAll('#presetRow .sym-card').forEach(c => c.classList.add('vote-disabled'));
+        const info = document.getElementById('myVotesInfo');
+        if (info) info.textContent = 'Sitzung nicht mehr verfügbar.';
+        const el = document.getElementById('lastUpdate');
+        if (el) el.textContent = '';
+        const live = document.getElementById('liveCount');
+        if (live) live.textContent = 'Beendet';
     }
 
-    /* ---- Umfrage-Darstellung (Rangliste) ---- */
-    function renderSurvey(items) {
-        const area   = document.getElementById('cloudArea');
-        const canvas = document.getElementById('cloudCanvas');
-        const empty  = document.getElementById('cloudEmpty');
-
-        if (!items.length) {
-            empty.classList.remove('d-none');
-            canvas.innerHTML = '';
-            canvas.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;';
-            return;
-        }
-        empty.classList.add('d-none');
-
-        const areaW  = area.clientWidth || 600;
-        canvas.style.cssText =
-            `position:absolute;left:0;top:0;transform-origin:0 0;width:${areaW}px;` +
-            `padding:12px 16px;box-sizing:border-box;`;
-
-        const mx     = Math.max(...items.map(i => +i.vote_count), 1);
-        const sorted = [...items].sort((a, b) => b.vote_count - a.vote_count);
-        const medals = ['🥇', '🥈', '🥉'];
-
-        canvas.innerHTML = '';
-        sorted.forEach((item, idx) => {
-            const aid   = +item.arasaac_id;
-            const votes = +item.vote_count;
-            const pct   = mx > 0 ? Math.round(votes / mx * 100) : 0;
-            const rank  = idx + 1;
-            const topCls = rank <= 3 ? ' top' + rank : '';
-
-            const row = document.createElement('div');
-            row.id          = 'c' + aid;
-            row.dataset.aid = String(aid);
-            row.className   = 'survey-row' + (myVotes.has(aid) ? ' voted' : '');
-            row.innerHTML   =
-                `<div class="survey-rank${topCls}">${rank <= 3 ? medals[rank - 1] : rank + '.'}</div>` +
-                `<img src="${getImageUrl(aid, item.image_url)}" class="survey-img" alt="" loading="lazy">` +
-                `<div class="survey-info">` +
-                    `<div class="survey-label">${esc(item.label)}</div>` +
-                    `<div class="survey-bar-wrap"><div class="survey-bar" style="width:${pct}%"></div></div>` +
-                `</div>` +
-                `<div class="survey-votes">${votes}<span class="survey-votes-lbl">Stimmen</span></div>`;
-            const ttsS = makeTtsBtn(item.label);
-            if (ttsS) row.appendChild(ttsS);
-            row.addEventListener('click', () => toggleVote(aid));
-            canvas.appendChild(row);
+    /* ---- Stimmenzahlen auf den vorgegebenen Symbolen ---- */
+    function updatePresetCounts(items) {
+        if (MODE !== 'symbols' && MODE !== 'both') return;
+        // „Nur Abgabe“ (hidecloud): keine Zwischenstände, auch nicht versteckt im HTML
+        const counts = new Map(HIDECLOUD ? [] : items.map(i => [+i.arasaac_id, +i.vote_count]));
+        PRESETS.forEach(p => {
+            const v = document.getElementById('pv' + p.id);
+            if (v) v.textContent = counts.get(p.id) > 0 ? counts.get(p.id) + ' ×' : '';
         });
-
-        requestAnimationFrame(autoFit);
     }
 
-    /* ---- Cloud rendern (Dispatcher) ---- */
-    function renderCloud(items) {
-        if (DISPLAY_MODE === 'list')    { renderList(items);   return; }
-        if (DISPLAY_MODE === 'umfrage') { renderSurvey(items); return; }
-        const area   = document.getElementById('cloudArea');
-        const canvas = document.getElementById('cloudCanvas');
-        const empty  = document.getElementById('cloudEmpty');
-
-        // Preset-Karten: nur Stimmenzahl aktualisieren, Größe bleibt fest
-        if (MODE === 'symbols' || MODE === 'both') {
-            items.forEach(item => {
-                const v = document.getElementById('pv' + item.arasaac_id);
-                if (v) v.textContent = +item.vote_count > 0 ? item.vote_count + ' ×' : '';
-            });
-            PRESETS.forEach(p => {
-                if (!items.some(i => +i.arasaac_id === p.id)) {
-                    const v = document.getElementById('pv' + p.id);
-                    if (v) v.textContent = '';
-                }
-            });
-        }
-
-        if (!items.length) {
-            empty.classList.remove('d-none');
-            canvas.querySelectorAll('.sym-card').forEach(c => c.remove());
-            cloudLayout.clear();
-            canvas.style.transform = '';
-            return;
-        }
-        empty.classList.add('d-none');
-
-        const mx     = Math.max(...items.map(i => +i.vote_count), 1);
-        const sorted = [...items].sort((a, b) => b.vote_count - a.vote_count);
-        const newAids = [];
-
-        sorted.forEach(item => {
-            const aid = +item.arasaac_id;
-            const sz  = calcSize(item.vote_count, mx);
-            let card  = document.getElementById('c' + aid);
-
-            if (!card) {
-                card = document.createElement('div');
-                card.className   = 'sym-card';
-                card.id          = 'c' + aid;
-                card.dataset.aid = String(aid);
-                card.style.cssText = 'position:absolute;visibility:hidden;';
-                card.innerHTML = `
-                    <img src="${getImageUrl(aid, item.image_url)}" alt="" loading="lazy"
-                         style="width:${sz.img}px;height:${sz.img}px;object-fit:contain;">
-                    <span class="sym-lbl" style="font-size:${sz.font}px;">${esc(item.label)}</span>
-                    <span class="sym-votes">${item.vote_count} ×</span>`;
-                const ttsC = makeTtsBtn(item.label);
-                if (ttsC) card.appendChild(ttsC);
-                card.addEventListener('click', () => toggleVote(aid));
-                canvas.appendChild(card);
-                newAids.push(aid);
-            } else {
-                applySize(card, sz);
-                const lbl = card.querySelector('.sym-lbl');
-                const vc  = card.querySelector('.sym-votes');
-                if (lbl) lbl.style.fontSize = sz.font + 'px';
-                if (vc)  vc.textContent     = item.vote_count + ' ×';
-                if (cloudLayout.has(aid)) {
-                    const pos = cloudLayout.get(aid);
-                    card.style.left = pos.x + 'px';
-                    card.style.top  = pos.y + 'px';
-                    card.style.visibility = 'visible';
-                }
-            }
-            card.classList.toggle('voted', myVotes.has(aid));
+    /* ---- Eigene Such-Stimmen anzeigen, wenn die Wolke nicht sichtbar ist ---- */
+    function renderMyChoices() {
+        const bar  = document.getElementById('myChoices');
+        const list = document.getElementById('myChoicesList');
+        if (!bar || !list) return;
+        const own  = myItems.filter(i => !presetIds.has(+i.arasaac_id));
+        const show = own.length > 0 && (HIDECLOUD || !resultsVisible);
+        bar.classList.toggle('d-none', !show);
+        list.innerHTML = '';
+        if (!show) return;
+        own.forEach(i => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'my-choice';
+            chip.title = 'Stimme zurückziehen';
+            chip.innerHTML = `<img src="${getImageUrl(+i.arasaac_id, i.image_url)}" alt="">`
+                + `<span>${esc(i.label)}</span><i class="bi bi-x-lg"></i>`;
+            chip.addEventListener('click', () => toggleVote(+i.arasaac_id));
+            list.appendChild(chip);
         });
-
-        // Karten ohne Stimme entfernen
-        canvas.querySelectorAll('.sym-card').forEach(card => {
-            const aid = +card.dataset.aid;
-            if (!items.some(i => +i.arasaac_id === aid)) {
-                card.remove();
-                cloudLayout.delete(aid);
-            }
-        });
-
-        if (newAids.length) {
-            requestAnimationFrame(() => { placeItems(sorted, newAids); autoFit(); });
-        } else {
-            // Keine neuen Karten, aber Größen könnten sich geändert haben
-            requestAnimationFrame(autoFit);
-        }
-    }
-
-    /* ---- Neue Karten spiralförmig platzieren (größte zuerst = Mitte) ---- */
-    function placeItems(sorted, newAids) {
-        const area  = document.getElementById('cloudArea');
-        const areaW = area.clientWidth  || 600;
-        const areaH = area.clientHeight || 400;
-        const cx    = Math.round(areaW / 2);
-        const cy    = Math.round(areaH / 2);
-        const pad   = 12;
-
-        // Bereits platzierte Karten aufnehmen
-        const placed = [];
-        cloudLayout.forEach((pos, aid) => {
-            const c = document.getElementById('c' + aid);
-            if (c) placed.push({x: pos.x, y: pos.y, w: c.offsetWidth, h: c.offsetHeight});
-        });
-
-        sorted.forEach(item => {
-            const aid  = +item.arasaac_id;
-            if (!newAids.includes(aid)) return;
-
-            const card = document.getElementById('c' + aid);
-            if (!card) return;
-
-            const w  = card.offsetWidth  || 100;
-            const h  = card.offsetHeight || 120;
-            let tx, ty, ok = false;
-
-            if (placed.length === 0) {
-                // Erstes (größtes) Symbol: Mitte
-                tx = cx - Math.round(w / 2);
-                ty = cy - Math.round(h / 2);
-                ok = true;
-            } else {
-                for (let r = 70; r < 1200 && !ok; r += 18) {
-                    const steps = Math.max(8, Math.ceil(2 * Math.PI * r / 55));
-                    for (let s = 0; s < steps && !ok; s++) {
-                        const angle = 2 * Math.PI * s / steps;
-                        tx = cx + Math.round(r * Math.cos(angle)) - Math.round(w / 2);
-                        ty = cy + Math.round(r * Math.sin(angle)) - Math.round(h / 2);
-                        if (!placed.some(p =>
-                            tx < p.x + p.w + pad && tx + w + pad > p.x &&
-                            ty < p.y + p.h + pad && ty + h + pad > p.y
-                        )) ok = true;
-                    }
-                }
-                if (!ok) { tx = cx + placed.length * 10; ty = cy + placed.length * 10; }
-            }
-
-            placed.push({x: tx, y: ty, w, h});
-            cloudLayout.set(aid, {x: tx, y: ty});
-            card.style.left = Math.max(0, tx) + 'px';
-            card.style.top  = Math.max(0, ty) + 'px';
-            card.style.visibility = 'visible';
-        });
-
-    }
-
-    function applySize(card, sz) {
-        const img = card.querySelector('img');
-        const lbl = card.querySelector('.sym-lbl');
-        if (img) { img.style.width = sz.img + 'px'; img.style.height = sz.img + 'px'; }
-        if (lbl) lbl.style.fontSize = sz.font + 'px';
     }
 
     function updateVoteLimit() {
@@ -1026,13 +774,10 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         const bar     = document.getElementById('voteLimitBar');
         if (bar) bar.classList.toggle('at-limit', atLimit);
 
-        // Dots (limit ≤ 10)
         for (let i = 0; i < MAX_VOTES; i++) {
             const d = document.getElementById('dot' + i);
             if (d) d.classList.toggle('filled', i < used);
         }
-
-        // Fortschrittsbalken (limit > 10)
         const fill = document.getElementById('voteLimitFill');
         if (fill) fill.style.width = Math.round(used / MAX_VOTES * 100) + '%';
 
@@ -1049,23 +794,18 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     }
 
     function updateVoteUI() {
-        const atLimit = MAX_VOTES > 0 && myVotes.size >= MAX_VOTES;
+        if (stopped) return;
+        const atLimit    = MAX_VOTES > 0 && myVotes.size >= MAX_VOTES;
+        const isDisabled = aid => atLimit && !myVotes.has(aid);
         updateVoteLimit();
 
-        // Preset-Karten
         PRESETS.forEach(p => {
             const card = document.getElementById('p' + p.id);
             if (!card) return;
-            card.classList.toggle('voted',        myVotes.has(p.id));
-            card.classList.toggle('vote-disabled', atLimit && !myVotes.has(p.id));
+            card.classList.toggle('voted',         myVotes.has(p.id));
+            card.classList.toggle('vote-disabled', isDisabled(p.id));
         });
-        // Cloud/Umfrage-Karten
-        document.querySelectorAll('[id^="c"]').forEach(card => {
-            const aid = +card.dataset.aid;
-            if (!aid) return;
-            card.classList.toggle('voted',        myVotes.has(aid));
-            card.classList.toggle('vote-disabled', atLimit && !myVotes.has(aid));
-        });
+        cloud.refreshVoted(isDisabled);
 
         const n  = myVotes.size;
         const el = document.getElementById('myVotesInfo');
@@ -1078,57 +818,21 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     function updateLive(n) {
         const el = document.getElementById('liveCount');
-        if (el) el.textContent = n + (n === 1 ? ' Teilnehmer live' : ' Teilnehmer live');
+        if (el) el.textContent = n + ' Teilnehmer live';
     }
 
-    function calcSize(votes, mx) {
-        const r = mx > 0 ? +votes / mx : 0;
-        return { img: Math.round(62 + r * 98), font: Math.round(11 + r * 9) };
-    }
-
-    function esc(s) {
-        return String(s)
-            .replace(/&/g,'&amp;').replace(/</g,'&lt;')
-            .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-
-    /* ---- TTS-Hilfsfunktion (Einzelkarte vorlesen) ---- */
-    function makeTtsBtn(label) {
-        if (!('speechSynthesis' in window)) return null;
-        const btn = document.createElement('button');
-        btn.className = 'sym-tts';
-        btn.title = label + ' vorlesen';
-        btn.innerHTML = '<i class="bi bi-volume-up"></i>';
-        btn.addEventListener('click', e => {
-            e.stopPropagation();
-            window.speechSynthesis.cancel();
-            const utt = new SpeechSynthesisUtterance(label);
-            utt.lang = 'de-DE';
-            utt.rate = 0.9;
-            window.speechSynthesis.speak(utt);
-        });
-        return btn;
-    }
-
-    /* ---- Preset-Karten: Click-Handler ---- */
+    /* ---- Preset-Karten: Klick und Vorlesen ---- */
     document.querySelectorAll('#presetRow .sym-card').forEach(card => {
-        const ttsBtn = makeTtsBtn(card.dataset.label);
+        const ttsBtn = WortwolkeCloud.ttsButton(() => card.dataset.label);
         if (ttsBtn) card.appendChild(ttsBtn);
-        card.addEventListener('click', () => {
-            toggleVote(+card.dataset.aid);
-        });
+        card.addEventListener('click', () => toggleVote(+card.dataset.aid));
     });
 
-    /* ---- ARASAAC-Symbolliste im Modal ---- */
-    let lastCloudItems = [];
-    document.getElementById('arasaacModal')?.addEventListener('click', function(e) {
-        if (e.target !== this) return;
-    });
+    /* ---- BildWort-Symbolliste im Modal ---- */
     document.querySelector('[onclick*="arasaacModal"]')?.addEventListener('click', function() {
         const list = document.getElementById('arasaacSymbolList');
         if (!list) return;
         list.innerHTML = '';
-        // ARASAAC-Symbole = positive IDs aus PRESETS + Cloud
         const seen = new Set();
         const add = (id, label, url) => {
             if (id <= 0 || seen.has(id)) return;
@@ -1162,27 +866,11 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
     });
 
     /* ---- Zoom-Steuerung ---- */
-    document.getElementById('zoomInBtn')?.addEventListener('click', () => {
-        currentZoom = Math.min(currentZoom * 1.25, 4);
-        autoFit();
-    });
-    document.getElementById('zoomOutBtn')?.addEventListener('click', () => {
-        currentZoom = Math.max(currentZoom * 0.8, 0.15);
-        autoFit();
-    });
-    document.getElementById('zoomFitBtn')?.addEventListener('click', () => {
-        currentZoom = 1.0;
-        autoFit();
-    });
-    window.addEventListener('resize', () => {
-        if (DISPLAY_MODE === 'list' || DISPLAY_MODE === 'umfrage') {
-            if (lastCloudItems.length) renderCloud(lastCloudItems);
-        } else if (cloudLayout.size) {
-            autoFit();
-        }
-    });
+    document.getElementById('zoomInBtn')?.addEventListener('click',  () => cloud.zoomIn());
+    document.getElementById('zoomOutBtn')?.addEventListener('click', () => cloud.zoomOut());
+    document.getElementById('zoomFitBtn')?.addEventListener('click', () => cloud.zoomReset());
 
-    /* ---- Vorlesefunktion (TTS) ---- */
+    /* ---- Vorlesefunktion (gesamtes Ergebnis) ---- */
     (function() {
         const btn = document.getElementById('ttsBtn');
         if (!btn || !('speechSynthesis' in window)) return;
@@ -1201,17 +889,13 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
             if (!lastCloudItems.length) return;
 
             const sorted = [...lastCloudItems].sort((a, b) => b.vote_count - a.vote_count);
-            let text = DISPLAY_MODE === 'umfrage'
-                ? 'Umfrageergebnis. '
-                : 'Wortwolken-Ergebnis. ';
+            let text = DISPLAY_MODE === 'umfrage' ? 'Umfrageergebnis. ' : 'Wortwolken-Ergebnis. ';
             sorted.forEach((item, i) => {
                 const v = +item.vote_count;
                 const s = v !== 1 ? 'Stimmen' : 'Stimme';
-                if (DISPLAY_MODE === 'umfrage') {
-                    text += `Platz ${i + 1}: ${item.label}, ${v} ${s}. `;
-                } else {
-                    text += `${item.label}, ${v} ${s}. `;
-                }
+                text += DISPLAY_MODE === 'umfrage'
+                    ? `Platz ${i + 1}: ${item.label}, ${v} ${s}. `
+                    : `${item.label}, ${v} ${s}. `;
             });
 
             const utt   = new SpeechSynthesisUtterance(text);
@@ -1229,7 +913,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     /* ---- Start ---- */
     pollCloud();
-    setInterval(pollCloud, POLL_MS);
+    pollTimer = setInterval(pollCloud, POLL_MS);
 })();
 </script>
 

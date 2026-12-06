@@ -39,8 +39,12 @@ if ($session && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $dt = \DateTime::createFromFormat('Y-m-d\TH:i', post('closes_at'));
                 if ($dt) $ca = $dt->format('Y-m-d H:i:s');
             }
-            $mgr->updateGuestSessionSettings((int)$session['id'], $rv, $rva, $ca);
-            $flash = '<div class="alert alert-success">Einstellungen gespeichert.</div>';
+            if ($rv === 'scheduled' && !$rva) {
+                $flash = '<div class="alert alert-danger">Bitte für „Ergebnisse ab Datum“ einen Zeitpunkt angeben.</div>';
+            } else {
+                $mgr->updateGuestSessionSettings((int)$session['id'], $rv, $rva, $ca);
+                $flash = '<div class="alert alert-success">Einstellungen gespeichert.</div>';
+            }
             $session = $mgr->getSessionByGuestToken($token);
         } else {
             match ($action) {

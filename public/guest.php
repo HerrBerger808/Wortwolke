@@ -57,9 +57,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
             if ($dt) $closesAt = $dt->format('Y-m-d H:i:s');
         }
 
-        $symbols = $mode !== 'search' ? postedGuestSymbols() : [];
+        $symbols = postedGuestSymbols();
 
         if ($title === '') $errors[] = 'Bitte einen Titel eingeben.';
+        if ($resultsVisibility === 'scheduled' && !$resultsVisibleAt)
+            $errors[] = 'Bitte für „Ergebnisse ab Datum“ einen Zeitpunkt angeben.';
         if ($mode === 'symbols' && empty($symbols))
             $errors[] = 'Im Modus „Nur Symbole" muss mindestens ein Symbol hinzugefügt werden.';
 
@@ -225,7 +227,7 @@ $baseUrl = appBaseUrl();
             'max_symbols'         => max(0, (int)($_POST['max_symbols'] ?? 0)),
             'predefined_symbols'  => [],
             'results_visibility'  => post('results_visibility', 'immediate'),
-            'results_visible_at'  => null,
+            'results_visible_at'  => post('results_visible_at') ?: null,
             'closes_at'           => !empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])
                                         ? post('closes_at') : null,
         ];

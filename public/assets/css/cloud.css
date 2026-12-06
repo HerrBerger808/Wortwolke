@@ -1,0 +1,78 @@
+/* Gemeinsame Ergebnis-Darstellung (join.php, results.php) – siehe assets/js/cloud.js */
+
+/* ---- Symbol-Karte ---- */
+.sym-card {
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 8px; border-radius: 14px; border: 2px solid #e5e7eb;
+    background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.07);
+    cursor: pointer; user-select: none;
+    transition: border-color .2s, box-shadow .2s, transform .15s;
+    -webkit-tap-highlight-color: transparent;
+}
+.sym-card:hover  { border-color: #a5b4fc; box-shadow: 0 5px 16px rgba(79,70,229,.15);
+                   transform: translateY(-2px); }
+.sym-card:active { transform: scale(.94); }
+.sym-card.voted  { border-color: #4f46e5; background: #ede9fe; box-shadow: 0 4px 12px rgba(79,70,229,.25); }
+.sym-card img    { object-fit: contain; display: block;
+                   transition: width .45s ease, height .45s ease; }
+.sym-lbl { text-align: center; color: #374151; margin-top: 6px; line-height: 1.2;
+           transition: font-size .45s ease; max-width: 120px; word-break: break-word; }
+.sym-card.voted .sym-lbl { color: #4f46e5; font-weight: 600; }
+.sym-votes { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+.sym-tts { background: #f3f4f6; border: 1px solid #d1d5db; padding: 3px 7px;
+           font-size: 14px; color: #4b5563; cursor: pointer; border-radius: 7px;
+           margin-top: 4px; line-height: 1; font-weight: 500;
+           transition: color .15s, background .15s, border-color .15s, box-shadow .15s; }
+.sym-tts:hover { color: #4f46e5; background: #ede9fe; border-color: #a5b4fc;
+                 box-shadow: 0 1px 4px rgba(79,70,229,.2); }
+.sym-tts:active { transform: scale(.9); }
+
+/* Wolke: Karten gleiten an neue Plätze; beim Neuanordnen Größen ohne Animation übernehmen */
+#cloudCanvas .sym-card { transition: border-color .2s, box-shadow .2s, transform .15s, left .45s ease, top .45s ease; }
+#cloudCanvas.no-anim img,
+#cloudCanvas.no-anim .sym-lbl { transition: none !important; }
+
+/* ---- Umfrage-Darstellung ---- */
+.survey-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; margin-bottom: 8px;
+    background: #fff; border-radius: 12px; border: 2px solid #e5e7eb;
+    cursor: pointer; user-select: none;
+    transition: border-color .2s, background .2s;
+    -webkit-tap-highlight-color: transparent;
+}
+.survey-row:hover  { border-color: #a5b4fc; background: #f5f3ff; }
+.survey-row:active { transform: scale(.99); }
+.survey-row.voted  { border-color: #4f46e5; background: #ede9fe; }
+.survey-row .sym-tts { margin-top: 0; flex-shrink: 0; align-self: center; }
+.survey-rank { font-size: 1.5rem; font-weight: 800; min-width: 44px;
+               text-align: center; color: #6b7280; flex-shrink: 0; }
+.survey-rank.top1 { color: #d97706; }
+.survey-rank.top2 { color: #9ca3af; }
+.survey-rank.top3 { color: #92400e; }
+.survey-img  { width: 54px; height: 54px; object-fit: contain; flex-shrink: 0; }
+.survey-info { flex: 1; min-width: 0; }
+.survey-label { font-weight: 600; font-size: .95rem; color: #374151; margin-bottom: 5px;
+                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.survey-row.voted .survey-label { color: #4f46e5; }
+.survey-bar-wrap { background: #e5e7eb; border-radius: 4px; height: 10px; }
+.survey-bar { background: #4f46e5; border-radius: 4px; height: 10px;
+              transition: width .6s ease; min-width: 4px; }
+.survey-votes { text-align: right; font-size: 1.3rem; font-weight: 700;
+                color: #374151; min-width: 52px; flex-shrink: 0; line-height: 1.1; }
+.survey-votes-lbl { display: block; font-size: 10px; font-weight: 400; color: #9ca3af; }
+
+/* ---- Limit erreicht: nicht wählbare Symbole ---- */
+.sym-card.vote-disabled  { opacity: .4; cursor: not-allowed; }
+.sym-card.vote-disabled:hover  { transform: none; border-color: #e5e7eb;
+                                  box-shadow: 0 2px 8px rgba(0,0,0,.07); background: #fff; }
+.survey-row.vote-disabled       { opacity: .4; cursor: not-allowed; }
+.survey-row.vote-disabled:hover { border-color: #e5e7eb; background: #fff; }
+
+/* ---- Reine Ergebnis-Ansicht (results.php): nichts anklickbar ---- */
+.cloud-static .sym-card,
+.cloud-static .survey-row { cursor: default; }
+.cloud-static .sym-card:hover,
+.cloud-static .sym-card:active { transform: none; border-color: #e5e7eb; box-shadow: 0 2px 8px rgba(0,0,0,.07); }
+.cloud-static .survey-row:hover,
+.cloud-static .survey-row:active { transform: none; border-color: #e5e7eb; background: #fff; }

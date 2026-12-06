@@ -24,7 +24,7 @@ if ($isAdmin && isset($_GET['user_id'])) {
 $sessions   = $mgr->getSessions(null, false, $filterUserId);
 $active     = array_filter($sessions, fn($s) => $s['status'] === 'active');
 $closed     = array_filter($sessions, fn($s) => $s['status'] === 'closed');
-$guestCount = $isAdmin ? count($mgr->getSessions(null, true)) : 0;
+$guestCount = $isAdmin ? count($mgr->getSessions('active', true)) : 0;
 
 adminHead('Übersicht');
 adminNav('/admin/');
@@ -141,16 +141,18 @@ echo renderFlash();
                 <?php
                 $rv = $s['results_visibility'] ?? 'immediate';
                 if ($rv !== 'immediate'):
-                    $rvLabel = $rv === 'manual'
-                        ? 'Freigabe ausstehend'
-                        : 'Ab ' . (isset($s['results_visible_at']) ? datetimeLocalVal($s['results_visible_at']) : '?');
+                    $rvLabel = match (true) {
+                        $rv === 'manual'                  => 'Freigabe ausstehend',
+                        empty($s['results_visible_at'])   => 'Kein Freigabedatum',
+                        default                           => 'Ab ' . fmtDateTime($s['results_visible_at']),
+                    };
                     $rvColor = $rv === 'manual' ? 'warning' : 'info';
                 ?>
                 <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
                     <span class="badge bg-<?= $rvColor ?> text-dark">
                         <i class="bi bi-eye-slash me-1"></i><?= e($rvLabel) ?>
                     </span>
-                    <?php if ($rv === 'manual'): ?>
+                    <?php if (!$mgr->areResultsVisible($s)): ?>
                     <button class="btn btn-xs btn-success py-0 px-2" style="font-size:11px;"
                             onclick="doAction('release_results', <?= $s['id'] ?>, '<?= e(addslashes($s['title'])) ?>')">
                         <i class="bi bi-eye me-1"></i>Freigeben
@@ -239,6 +241,20 @@ echo renderFlash();
                 <td class="text-muted small"><?= fmtDate($s['created_at']) ?></td>
                 <td class="text-end">
                     <div class="btn-group btn-group-sm">
+                        <?php if (!$mgr->areResultsVisible($s)): ?>
+                        <button class="btn btn-outline-success" title="Ergebnisse freigeben"
+                                onclick="doAction('release_results', <?= $s['id'] ?>, '<?= e(addslashes($s['title'])) ?>')">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                        <?php endif; ?>
+                        <a href="/results.php?code=<?= urlencode($s['session_code']) ?>" target="_blank"
+                           class="btn btn-outline-secondary" title="Ergebnis ansehen">
+                            <i class="bi bi-bar-chart"></i>
+                        </a>
+                        <a href="/admin/edit.php?id=<?= $s['id'] ?>"
+                           class="btn btn-outline-secondary" title="Bearbeiten">
+                            <i class="bi bi-pencil"></i>
+                        </a>
                         <a href="/admin/votes.php?id=<?= $s['id'] ?>"
                            class="btn btn-outline-secondary" title="Abstimmungen verwalten">
                             <i class="bi bi-list-check"></i>

@@ -67,7 +67,7 @@ if (!defined('NO_SESSION') && session_status() === PHP_SESSION_NONE) {
 }
 
 // Schema-Migration und Wartung (max. 1× pro Minute) – Zustand liegt in der DB, nicht in der Session
-define('SCHEMA_VERSION', 9);
+define('SCHEMA_VERSION', 10);
 if (DB::isConfigured()) {
     $state = [];
     try {

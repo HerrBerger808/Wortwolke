@@ -84,8 +84,8 @@ class DB
                 mode               ENUM('symbols','search','both') NOT NULL DEFAULT 'both',
                 predefined_symbols JSON DEFAULT NULL,
                 status             ENUM('active','closed') NOT NULL DEFAULT 'active',
-                created_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                created_at         DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at         DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uq_code (session_code),
                 INDEX idx_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -96,7 +96,7 @@ class DB
                 participant_token VARCHAR(64) NOT NULL,
                 arasaac_id        INT NOT NULL,
                 label             VARCHAR(255) NOT NULL,
-                voted_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                voted_at          DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (session_id) REFERENCES wordcloud_sessions(id) ON DELETE CASCADE,
                 UNIQUE KEY uq_vote (session_id, participant_token, arasaac_id),
                 INDEX idx_session (session_id, arasaac_id)
@@ -107,7 +107,7 @@ class DB
                 username      VARCHAR(64) NOT NULL,
                 password_hash VARCHAR(255) NOT NULL,
                 is_admin      TINYINT(1) NOT NULL DEFAULT 0,
-                created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uq_username (username)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
         ");
@@ -325,6 +325,25 @@ class DB
         $voteCols = array_column($pdo->query("DESCRIBE wordcloud_votes")->fetchAll(), 'Field');
         if (!in_array('image_url', $voteCols)) {
             $pdo->exec("ALTER TABLE wordcloud_votes ADD COLUMN image_url VARCHAR(255) DEFAULT NULL");
+        }
+
+        // TIMESTAMP -> DATETIME: TIMESTAMP rechnet über die (feste) Verbindungs-Zeitzone um und
+        // verschiebt Zeiten nach einer Sommer-/Winterzeit-Umstellung um eine Stunde
+        $toDatetime = [
+            'wordcloud_sessions' => [
+                'created_at' => 'DATETIME DEFAULT CURRENT_TIMESTAMP',
+                'updated_at' => 'DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',
+            ],
+            'wordcloud_votes' => ['voted_at'   => 'DATETIME DEFAULT CURRENT_TIMESTAMP'],
+            'wordcloud_users' => ['created_at' => 'DATETIME DEFAULT CURRENT_TIMESTAMP'],
+        ];
+        foreach ($toDatetime as $table => $columns) {
+            foreach ($pdo->query("SHOW COLUMNS FROM {$table}")->fetchAll() as $col) {
+                $name = $col['Field'];
+                if (isset($columns[$name]) && stripos($col['Type'], 'timestamp') === 0) {
+                    $pdo->exec("ALTER TABLE {$table} MODIFY COLUMN {$name} {$columns[$name]}");
+                }
+            }
         }
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS wordcloud_login_attempts (
