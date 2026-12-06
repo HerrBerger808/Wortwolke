@@ -2,7 +2,7 @@
 define('APP_ROOT', dirname(__DIR__));
 require_once APP_ROOT . '/includes/bootstrap.php';
 
-$token    = $_GET['token'] ?? $_POST['token'] ?? '';
+$token    = $_GET['token'] ?? post('token', '');
 $token    = is_string($token) ? trim($token) : '';
 $mgr      = new WordCloudManager();
 $appTitle = appTitle();
@@ -21,22 +21,22 @@ if (!$session) {
 // Aktionen
 $flash = '';
 if ($session && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $csrf = $_POST['csrf_token'] ?? '';
+    $csrf = post('csrf_token', '');
     if (!$csrf || !hash_equals($_SESSION['guest_csrf_admin_' . substr($token, 0, 8)] ?? '', $csrf)) {
         $flash = '<div class="alert alert-danger">Sicherheitsfehler.</div>';
     } else {
-        $action = $_POST['action'] ?? '';
+        $action = post('action', '');
         if ($action === 'edit_settings') {
-            $rv = $_POST['results_visibility'] ?? 'immediate';
+            $rv = post('results_visibility', 'immediate');
             if (!in_array($rv, ['immediate','manual','scheduled'])) $rv = 'immediate';
             $rva = null;
             if ($rv === 'scheduled' && !empty($_POST['results_visible_at'])) {
-                $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['results_visible_at']);
+                $dt = \DateTime::createFromFormat('Y-m-d\TH:i', post('results_visible_at'));
                 if ($dt) $rva = $dt->format('Y-m-d H:i:s');
             }
             $ca = null;
             if (!empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])) {
-                $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['closes_at']);
+                $dt = \DateTime::createFromFormat('Y-m-d\TH:i', post('closes_at'));
                 if ($dt) $ca = $dt->format('Y-m-d H:i:s');
             }
             $mgr->updateGuestSessionSettings((int)$session['id'], $rv, $rva, $ca);
@@ -256,7 +256,7 @@ $remaining  = $expiresTs ? max(0, (int)ceil(($expiresTs - time()) / 3600)) : nul
 
         <!-- Ergebnisse -->
         <?php if (!empty($cloudData)):
-            $maxVotes = max(array_column($cloudData, 'vote_count'), 1);
+            $maxVotes = max(1, ...array_map('intval', array_column($cloudData, 'vote_count')));
             usort($cloudData, fn($a, $b) => $b['vote_count'] - $a['vote_count']);
         ?>
         <div class="card border-0 shadow-sm">

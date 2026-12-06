@@ -9,42 +9,87 @@ class WordCloudManager
     const DEFAULT_GUEST_MAX_ACTIVE = 20;
     const ARASAAC_API   = 'https://symbole.urff.app/api/v1';
     const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+    const MAX_VOTES_PER_SESSION = 20000;
     const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2272%22 height%3D%2272%22%3E%3Crect width%3D%2272%22 height%3D%2272%22 fill%3D%22%23dee2e6%22 rx%3D%224%22%2F%3E%3C%2Fsvg%3E';
 
     private PDO $db;
 
-    /** Externe BildWort-Bild-URL – strikte Allowlist (Host fest, keine Anführungszeichen o.ä.) */
+    const SYMBOL_IMAGE_BASE = 'https://symbole.urff.app/images/';
+    const IMAGE_TYPES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif', 'image/webp' => 'webp'];
+
+    /** Externe BildWort-Bild-URL – nur der echte Bildpfad (kein Query-String, feste Endungen) */
     public static function isRemoteSymbolUrl(string $url): bool
     {
-        return (bool) preg_match('#^https://symbole\.urff\.app/[A-Za-z0-9/_.~%\-]+(\?[A-Za-z0-9=&_.~%\-]*)?$#', $url);
+        return strlen($url) <= 255 && (bool) preg_match(
+            '#^https://symbole\.urff\.app/images/(?:[A-Za-z0-9_-]+/)?[A-Za-z0-9_-]{8,128}\.(png|jpe?g|gif|webp)\z#', $url);
     }
 
     public static function isUploadUrl(string $url): bool
     {
-        return (bool) preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)$#', $url);
+        return (bool) preg_match('#^/uploads/img_[a-f0-9_.]+\.(jpg|png|gif|webp)\z#', $url);
     }
 
     public static function isCachedSymbolUrl(string $url): bool
     {
-        return (bool) preg_match('#^/cache/symbols/[a-f0-9]{64}\.(png|jpg|gif|webp)$#', $url);
+        return (bool) preg_match('#^/cache/symbols/[a-f0-9]{64}\.(png|jpg|gif|webp)\z#', $url);
     }
 
-    /** Bild für ein Symbol: vordefiniertes Bild > Bild aus der Stimme > Platzhalter */
+    /** Bild-Proxy-URL (/api/symbol.php?f=…) zurück in die externe URL übersetzen; '' wenn keine */
+    private static function remoteFromProxyUrl(string $url): string
+    {
+        return str_starts_with($url, '/api/symbol.php?f=')
+            ? self::SYMBOL_IMAGE_BASE . substr($url, strlen('/api/symbol.php?f=')) : '';
+    }
+
+    /** Lokale Kopie eines externen Bildes, falls schon im Cache */
+    public static function cachedPathFor(string $remoteUrl): ?string
+    {
+        $hash = hash('sha256', $remoteUrl);
+        foreach (self::IMAGE_TYPES as $ext) {
+            if (is_file(APP_ROOT . '/public/cache/symbols/' . $hash . '.' . $ext)) {
+                return '/cache/symbols/' . $hash . '.' . $ext;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * URL für den Browser: externe Bilder nie direkt laden (Datenschutz) –
+     * stattdessen lokale Kopie oder Bild-Proxy, der das Bild einmalig auf den Server holt.
+     */
+    public static function publicImageUrl(string $url): string
+    {
+        if (!self::isRemoteSymbolUrl($url)) return $url;
+        return self::cachedPathFor($url) ?? '/api/symbol.php?f=' . substr($url, strlen(self::SYMBOL_IMAGE_BASE));
+    }
+
+    /** Geprüfte Bild-URL für die Anzeige im Browser; '' wenn keine gültige */
+    public static function displayImageUrl(int $aid, ?string $url): string
+    {
+        $clean = self::sanitizeImageUrl($aid, (string) $url);
+        return $clean === '' ? '' : self::publicImageUrl($clean);
+    }
+
+    /** Bild für ein Symbol (für den Browser): vordefiniertes Bild > Bild aus der Stimme > Platzhalter */
     public static function resolveImageUrl(array $predefinedSymbols, int $aid, ?string $voteImageUrl = null): string
     {
         foreach ($predefinedSymbols as $sym) {
             if ((int) ($sym['arasaac_id'] ?? 0) !== $aid) continue;
-            $url = self::sanitizeImageUrl($aid, (string) ($sym['image_url'] ?? ''));
+            $url = self::displayImageUrl($aid, (string) ($sym['image_url'] ?? ''));
             if ($url !== '') return $url;
         }
-        return self::sanitizeImageUrl($aid, (string) $voteImageUrl) ?: self::PLACEHOLDER_IMG;
+        return self::displayImageUrl($aid, $voteImageUrl) ?: self::PLACEHOLDER_IMG;
     }
 
-    /** Vom Client gelieferte Bild-URL prüfen; '' wenn nicht erlaubt */
+    /** Vom Client gelieferte Bild-URL prüfen und in Speicherform bringen; '' wenn nicht erlaubt */
     public static function sanitizeImageUrl(int $id, string $url): string
     {
         if ($id < 0) return self::isUploadUrl($url) ? $url : '';
-        if ($id > 0) return (self::isRemoteSymbolUrl($url) || self::isCachedSymbolUrl($url)) ? $url : '';
+        if ($id > 0) {
+            if (self::isCachedSymbolUrl($url)) return $url;
+            $remote = self::remoteFromProxyUrl($url) ?: $url;
+            return self::isRemoteSymbolUrl($remote) ? $remote : '';
+        }
         return '';
     }
 
@@ -273,12 +318,17 @@ class WordCloudManager
         return $rows;
     }
 
+    /** Bestehende (noch nicht abgelaufene) Gastsitzungen – unabhängig vom Status, sonst ließe sich
+     *  das Limit durch Schließen und Neuanlegen umgehen */
     public function countActiveGuestSessions(): int
     {
         try {
-            return (int) $this->db->query(
-                "SELECT COUNT(*) FROM wordcloud_sessions WHERE is_guest = 1 AND status = 'active'"
-            )->fetchColumn();
+            $stmt = $this->db->prepare(
+                "SELECT COUNT(*) FROM wordcloud_sessions
+                 WHERE is_guest = 1 AND (expires_at IS NULL OR expires_at > :now)"
+            );
+            $stmt->execute([':now' => date('Y-m-d H:i:s')]);
+            return (int) $stmt->fetchColumn();
         } catch (\Throwable $e) {
             return 0;
         }
@@ -363,6 +413,13 @@ class WordCloudManager
     {
         $stmt = $this->db->prepare("DELETE FROM wordcloud_votes WHERE session_id = :id");
         return $stmt->execute([':id' => $id]);
+    }
+
+    /** Alte Login-/Ratenzähler entfernen (Datensparsamkeit) */
+    public function purgeOldCounters(): void
+    {
+        $this->db->prepare("DELETE FROM wordcloud_login_attempts WHERE last_at < :old")
+            ->execute([':old' => time() - 86400]);
     }
 
     /** Abgelaufene Gastsitzungen schließen und nach Aufbewahrungsfrist löschen */
@@ -453,6 +510,12 @@ class WordCloudManager
         }
         if (!$symbol) {
             return ['success' => false, 'voted' => false, 'error' => 'Symbol nicht verfügbar'];
+        }
+
+        $total = $this->db->prepare("SELECT COUNT(*) FROM wordcloud_votes WHERE session_id = :sid");
+        $total->execute([':sid' => $sessionId]);
+        if ((int) $total->fetchColumn() >= self::MAX_VOTES_PER_SESSION) {
+            return ['success' => false, 'voted' => false, 'error' => 'Maximale Stimmenzahl dieser Sitzung erreicht'];
         }
 
         $maxVotes = (int) ($session['max_symbols'] ?? 0);
@@ -626,17 +689,16 @@ class WordCloudManager
             if ($this->db->inTransaction()) $this->db->rollBack();
             error_log('Wortwolke: Symbol-Cache: ' . $e->getMessage());
         }
+        // Der Browser bekommt nur gleiche-Herkunft-URLs (lokale Kopie oder Bild-Proxy)
+        foreach ($results as &$r) $r['image_url'] = self::publicImageUrl($r['image_url']);
+        unset($r);
         return $results;
     }
 
+    /** Bilder vordefinierter Symbole lokal speichern (max. ~15 s pro Speichervorgang, Rest lädt der Bild-Proxy später) */
     public function cacheSymbolImages(array $symbols): array
     {
-        $cacheDir = defined('APP_ROOT') ? APP_ROOT . '/public/cache/symbols' : '';
-        if (!$cacheDir) return $symbols;
-        if (!is_dir($cacheDir)) @mkdir($cacheDir, 0755, true);
-
-        $types = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif', 'image/webp' => 'webp'];
-
+        $deadline = microtime(true) + 15;
         foreach ($symbols as &$sym) {
             $url = self::sanitizeImageUrl((int) ($sym['arasaac_id'] ?? 0), (string) ($sym['image_url'] ?? ''));
             if ($url === '') {
@@ -644,62 +706,79 @@ class WordCloudManager
                 continue;
             }
             $sym['image_url'] = $url;
-            if (!self::isRemoteSymbolUrl($url)) continue;
-
-            $hash = hash('sha256', $url);
-            foreach ($types as $ext) {
-                if (file_exists($cacheDir . '/' . $hash . '.' . $ext)) {
-                    $sym['image_url'] = '/cache/symbols/' . $hash . '.' . $ext;
-                    continue 2;
-                }
-            }
-
-            $data = $this->httpGet($url);
-            if ($data === null || strlen($data) < 100 || strlen($data) > self::MAX_IMAGE_BYTES) continue;
-            $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($data);
-            if (!isset($types[$mime]) || @getimagesizefromstring($data) === false) continue;
-
-            $filename = $hash . '.' . $types[$mime];
-            if (@file_put_contents($cacheDir . '/' . $filename, $data) !== false) {
-                $sym['image_url'] = '/cache/symbols/' . $filename;
+            if (self::isRemoteSymbolUrl($url)) {
+                $local = self::cachedPathFor($url) ?? (microtime(true) < $deadline ? $this->cacheRemoteImage($url) : null);
+                if ($local !== null) $sym['image_url'] = $local;
             }
         }
         unset($sym);
         return $symbols;
     }
 
-    private function httpGet(string $url): ?string
+    /** Externes Symbolbild einmalig herunterladen und lokal ablegen; lokale URL oder null */
+    public function cacheRemoteImage(string $url): ?string
     {
+        if (!self::isRemoteSymbolUrl($url)) return null;
+        if ($cached = self::cachedPathFor($url)) return $cached;
+
+        $dir = APP_ROOT . '/public/cache/symbols';
+        if (!is_dir($dir)) @mkdir($dir, 0755, true);
+        $hash = hash('sha256', $url);
+        $miss = $dir . '/.' . $hash . '.miss';
+        if (is_file($miss) && filemtime($miss) > time() - 600) return null;   // Fehlschlag merken (10 min)
+
+        $data = $this->httpGet($url, self::MAX_IMAGE_BYTES, 5);
+        $mime = $data !== null ? (new \finfo(FILEINFO_MIME_TYPE))->buffer($data) : '';
+        if ($data === null || strlen($data) < 100 || !isset(self::IMAGE_TYPES[$mime])
+            || @getimagesizefromstring($data) === false) {
+            @touch($miss);
+            return null;
+        }
+        $file = $hash . '.' . self::IMAGE_TYPES[$mime];
+        if (@file_put_contents($dir . '/' . $file, $data, LOCK_EX) === false) return null;
+        @unlink($miss);
+        return '/cache/symbols/' . $file;
+    }
+
+    /** HTTPS-GET ohne Weiterleitungen, mit Zeit- und Größenlimit */
+    private function httpGet(string $url, int $maxBytes = 1048576, int $timeout = 8): ?string
+    {
+        if (!str_starts_with($url, 'https://')) return null;
+
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
             curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT        => 8,
-                CURLOPT_USERAGENT      => 'Wortwolke/1.0',
-                CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_RETURNTRANSFER   => true,
+                CURLOPT_CONNECTTIMEOUT   => 3,
+                CURLOPT_TIMEOUT          => $timeout,
+                CURLOPT_USERAGENT        => 'Wortwolke/1.0',
+                CURLOPT_FOLLOWLOCATION   => false,
+                CURLOPT_PROTOCOLS        => CURLPROTO_HTTPS,
+                CURLOPT_SSL_VERIFYPEER   => true,
+                CURLOPT_SSL_VERIFYHOST   => 2,
+                CURLOPT_MAXFILESIZE      => $maxBytes,
+                CURLOPT_NOPROGRESS       => false,
+                // Abbruch, sobald mehr als $maxBytes ankommen (auch ohne Content-Length)
+                CURLOPT_XFERINFOFUNCTION => fn($ch, $dlTotal, $dlNow) => $dlNow > $maxBytes ? 1 : 0,
             ]);
             $raw  = curl_exec($ch);
             $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
-            return ($raw !== false && $code === 200) ? $raw : null;
+            return ($raw !== false && $code === 200 && strlen($raw) <= $maxBytes) ? $raw : null;
         }
 
         if (ini_get('allow_url_fopen')) {
-            if (!str_starts_with($url, 'https://')) return null;
             $ctx = stream_context_create([
                 'http' => [
-                    'timeout'         => 8,
+                    'timeout'         => $timeout,
                     'ignore_errors'   => true,
                     'follow_location' => 0,
                     'header'          => "User-Agent: Wortwolke/1.0\r\n",
                 ],
             ]);
-            $raw = @file_get_contents($url, false, $ctx);
+            $raw = @file_get_contents($url, false, $ctx, 0, $maxBytes + 1);
             $status = $http_response_header[0] ?? '';
-            return ($raw !== false && preg_match('#^HTTP/\S+ 200#', $status)) ? $raw : null;
+            return ($raw !== false && strlen($raw) <= $maxBytes && preg_match('#^HTTP/\S+ 200#', $status)) ? $raw : null;
         }
 
         return null;

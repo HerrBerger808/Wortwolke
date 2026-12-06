@@ -15,20 +15,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $session['title']        = clampText(post('title'), 255);
     $session['mode']         = post('mode', 'both');
-    $session['display_mode'] = in_array($_POST['display_mode'] ?? '', ['cloud','list','umfrage'])
-        ? $_POST['display_mode'] : 'cloud';
+    $session['display_mode'] = in_array(post('display_mode', ''), ['cloud','list','umfrage'])
+        ? post('display_mode') : 'cloud';
     $session['max_symbols']  = max(0, min(WordCloudManager::MAX_SYMBOLS_ABS, (int)($_POST['max_symbols'] ?? 0)));
     if (!in_array($session['mode'], ['symbols','search','both'])) $session['mode'] = 'both';
-    $resultsVisibility = in_array($_POST['results_visibility'] ?? '', ['immediate','manual','scheduled'])
-        ? $_POST['results_visibility'] : 'immediate';
+    $resultsVisibility = in_array(post('results_visibility', ''), ['immediate','manual','scheduled'])
+        ? post('results_visibility') : 'immediate';
     $resultsVisibleAt  = null;
     if ($resultsVisibility === 'scheduled' && !empty($_POST['results_visible_at'])) {
-        $dt = \DateTime::createFromFormat('Y-m-d\TH:i', trim($_POST['results_visible_at']));
+        $dt = \DateTime::createFromFormat('Y-m-d\TH:i', post('results_visible_at'));
         $resultsVisibleAt = $dt ? $dt->format('Y-m-d H:i:s') : null;
     }
     $closesAt = null;
     if (!empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])) {
-        $dt = \DateTime::createFromFormat('Y-m-d\TH:i', trim($_POST['closes_at']));
+        $dt = \DateTime::createFromFormat('Y-m-d\TH:i', post('closes_at'));
         $closesAt = $dt ? $dt->format('Y-m-d H:i:s') : null;
     }
     $session['results_visibility'] = $resultsVisibility;
@@ -76,7 +76,7 @@ $existingJs = json_encode(
     array_map(fn($s) => [
         'id'        => (int)$s['arasaac_id'],
         'label'     => $s['label'],
-        'image_url' => $s['image_url'] ?? '',
+        'image_url' => WordCloudManager::displayImageUrl((int) $s['arasaac_id'], $s['image_url'] ?? null),
     ], $session['predefined_symbols']),
     JSON_UNESCAPED_UNICODE
 );

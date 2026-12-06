@@ -33,27 +33,27 @@ function postedGuestSymbols(): array
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $guestEnabled) {
     // CSRF manuell (kein Auth::requireCsrf, da kein Admin-Login)
-    $csrf = $_POST['csrf_token'] ?? '';
+    $csrf = post('csrf_token', '');
     if (!$csrf || !hash_equals($_SESSION['guest_csrf'] ?? '', $csrf)) {
         $errors[] = 'Sicherheitsfehler – bitte Seite neu laden.';
     } else {
         $title      = clampText(post('title'), 255);
-        $mode       = $_POST['mode'] ?? 'both';
-        $displayMode = $_POST['display_mode'] ?? 'cloud';
+        $mode       = post('mode', 'both');
+        $displayMode = post('display_mode', 'cloud');
         $maxSymbols  = max(0, (int)($_POST['max_symbols'] ?? 0));
         if (!in_array($mode, ['symbols', 'search', 'both'])) $mode = 'both';
         if (!in_array($displayMode, ['cloud', 'list', 'umfrage'])) $displayMode = 'cloud';
 
-        $resultsVisibility = $_POST['results_visibility'] ?? 'immediate';
+        $resultsVisibility = post('results_visibility', 'immediate');
         if (!in_array($resultsVisibility, ['immediate','manual','scheduled'])) $resultsVisibility = 'immediate';
         $resultsVisibleAt = null;
         if ($resultsVisibility === 'scheduled' && !empty($_POST['results_visible_at'])) {
-            $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['results_visible_at']);
+            $dt = \DateTime::createFromFormat('Y-m-d\TH:i', post('results_visible_at'));
             if ($dt) $resultsVisibleAt = $dt->format('Y-m-d H:i:s');
         }
         $closesAt = null;
         if (!empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])) {
-            $dt = \DateTime::createFromFormat('Y-m-d\TH:i', $_POST['closes_at']);
+            $dt = \DateTime::createFromFormat('Y-m-d\TH:i', post('closes_at'));
             if ($dt) $closesAt = $dt->format('Y-m-d H:i:s');
         }
 
@@ -91,7 +91,7 @@ if (!$created && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $existingJs = json_encode(array_map(fn($s) => [
         'id'        => $s['arasaac_id'],
         'label'     => $s['label'],
-        'image_url' => $s['image_url'] ?? '',
+        'image_url' => WordCloudManager::displayImageUrl((int) $s['arasaac_id'], $s['image_url'] ?? null),
     ], postedGuestSymbols()), JSON_UNESCAPED_UNICODE);
 }
 
@@ -219,15 +219,15 @@ $baseUrl = appBaseUrl();
         $defaultDm = $mgr->getSetting('cloud_display_mode', 'cloud');
         if (!in_array($defaultDm, ['cloud','list','umfrage'])) $defaultDm = 'cloud';
         $session = [
-            'title'               => trim($_POST['title'] ?? ''),
-            'mode'                => $_POST['mode'] ?? 'both',
-            'display_mode'        => $_POST['display_mode'] ?? $defaultDm,
+            'title'               => post('title', ''),
+            'mode'                => post('mode', 'both'),
+            'display_mode'        => post('display_mode', $defaultDm),
             'max_symbols'         => max(0, (int)($_POST['max_symbols'] ?? 0)),
             'predefined_symbols'  => [],
-            'results_visibility'  => $_POST['results_visibility'] ?? 'immediate',
+            'results_visibility'  => post('results_visibility', 'immediate'),
             'results_visible_at'  => null,
             'closes_at'           => !empty($_POST['closes_at_enabled']) && !empty($_POST['closes_at'])
-                                        ? $_POST['closes_at'] : null,
+                                        ? post('closes_at') : null,
         ];
         $hideImageUpload = true;
         include __DIR__ . '/admin/_session_form.php';

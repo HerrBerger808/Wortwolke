@@ -14,29 +14,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($act === 'create') {
         $uname  = trim(post('username'));
-        $pass   = $_POST['password']  ?? '';
-        $pass2  = $_POST['password2'] ?? '';
+        $pass   = post('password');
+        $pass2  = post('password2');
         $isAdm  = isset($_POST['is_admin']) ? 1 : 0;
 
         if ($uname === '')            $errors[] = 'Benutzername darf nicht leer sein.';
-        if (!preg_match('/^\w{2,32}$/', $uname)) $errors[] = 'Benutzername: 2–32 Zeichen, nur Buchstaben, Ziffern, _.';
-        if (strlen($pass) < 8)       $errors[] = 'Passwort muss mindestens 8 Zeichen haben.';
+        if (!preg_match('/^[A-Za-z0-9_]{2,32}$/D', $uname)) $errors[] = 'Benutzername: 2–32 Zeichen, nur Buchstaben, Ziffern, _.';
+        if ($err = passwordError($pass)) $errors[] = $err;
         if ($pass !== $pass2)         $errors[] = 'Passwörter stimmen nicht überein.';
 
         if (empty($errors)) {
             try {
                 $pdo->prepare(
-                    "INSERT INTO wordcloud_users (username, password_hash, is_admin) VALUES (:u, :h, :a)"
+                    "INSERT INTO wordcloud_users (username, password_hash, is_admin, created_at) VALUES (:u, :h, :a, :now)"
                 )->execute([
+                    ':now' => date('Y-m-d H:i:s'),
                     ':u' => $uname,
                     ':h' => password_hash($pass, PASSWORD_BCRYPT, ['cost' => 12]),
                     ':a' => $isAdm,
                 ]);
                 $ok = 'Benutzer "' . $uname . '" wurde angelegt.';
             } catch (\PDOException $e) {
-                $errors[] = str_contains($e->getMessage(), 'Duplicate')
+                $errors[] = str_starts_with((string) $e->getCode(), '23')
                     ? 'Benutzername "' . $uname . '" ist bereits vergeben.'
-                    : 'Datenbankfehler: ' . $e->getMessage();
+                    : 'Benutzer konnte nicht angelegt werden.';
+                if (!str_starts_with((string) $e->getCode(), '23')) error_log('Wortwolke users: ' . $e->getMessage());
             }
         }
     }
@@ -57,17 +59,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             if (empty($errors) && $target) {
-                $pdo->prepare("DELETE FROM wordcloud_users WHERE id = :id")->execute([':id' => $delId]);
-                $ok = 'Benutzer "' . $target['username'] . '" wurde gelöscht.';
+                // Bedingung in derselben Anweisung: auch bei gleichzeitigen Aktionen bleibt ein Admin übrig
+                $del = $pdo->prepare(
+                    "DELETE FROM wordcloud_users WHERE id = :id AND (is_admin = 0 OR
+                        (SELECT c FROM (SELECT COUNT(*) AS c FROM wordcloud_users WHERE is_admin = 1) t) > 1)"
+                );
+                $del->execute([':id' => $delId]);
+                if ($del->rowCount() > 0) {
+                    $ok = 'Benutzer "' . $target['username'] . '" wurde gelöscht.';
+                } else {
+                    $errors[] = 'Der letzte Administrator kann nicht gelöscht werden.';
+                }
             }
         }
     }
 
     if ($act === 'set_password') {
         $uid   = (int) post('id');
-        $pass  = $_POST['password']  ?? '';
-        $pass2 = $_POST['password2'] ?? '';
-        if (strlen($pass) < 8)  $errors[] = 'Passwort muss mindestens 8 Zeichen haben.';
+        $pass  = post('password');
+        $pass2 = post('password2');
+        if ($err = passwordError($pass)) $errors[] = $err;
         if ($pass !== $pass2)    $errors[] = 'Passwörter stimmen nicht überein.';
         if (empty($errors) && $uid > 0) {
             $pdo->prepare("UPDATE wordcloud_users SET password_hash = :h WHERE id = :id")
@@ -94,10 +105,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if (empty($errors)) {
                     $newRole = $target['is_admin'] ? 0 : 1;
-                    $pdo->prepare("UPDATE wordcloud_users SET is_admin = :a WHERE id = :id")
-                        ->execute([':a' => $newRole, ':id' => $uid]);
-                    $ok = 'Rolle von "' . $target['username'] . '" auf '
-                        . ($newRole ? 'Admin' : 'Lehrer') . ' geändert.';
+                    // Herabstufen nur, wenn danach noch ein Admin bleibt (Bedingung in derselben Anweisung)
+                    $upd = $pdo->prepare($newRole
+                        ? "UPDATE wordcloud_users SET is_admin = 1 WHERE id = :id"
+                        : "UPDATE wordcloud_users SET is_admin = 0 WHERE id = :id AND
+                            (SELECT c FROM (SELECT COUNT(*) AS c FROM wordcloud_users WHERE is_admin = 1) t) > 1"
+                    );
+                    $upd->execute([':id' => $uid]);
+                    if ($upd->rowCount() > 0) {
+                        $ok = 'Rolle von "' . $target['username'] . '" auf '
+                            . ($newRole ? 'Admin' : 'Lehrer') . ' geändert.';
+                    } else {
+                        $errors[] = 'Der letzte Administrator kann nicht zum Lehrer degradiert werden.';
+                    }
                 }
             }
         }

@@ -22,42 +22,43 @@ if (file_exists(APP_ROOT . '/install.lock')) {
 }
 
 $step   = 1;
-$dbType = $_POST['db_type'] ?? 'mysql';
+$dbType = post('db_type', 'mysql');
 $errors = [];
 $ok     = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
     $step   = (int) $_POST['step'];
-    $dbType = in_array($_POST['db_type'] ?? '', ['mysql', 'sqlite']) ? $_POST['db_type'] : 'mysql';
+    $dbType = in_array(post('db_type'), ['mysql', 'sqlite'], true) ? post('db_type') : 'mysql';
 
     if ($step === 2) {
-        $appTitle   = trim($_POST['app_title']  ?? 'Wortwolke');
-        $adminPass  = $_POST['admin_pass']  ?? '';
-        $adminPass2 = $_POST['admin_pass2'] ?? '';
-
-        if (empty($adminPass))          $errors[] = 'Admin-Passwort eingeben.';
-        if (strlen($adminPass) < 8)     $errors[] = 'Admin-Passwort muss mindestens 8 Zeichen haben.';
+        $appTitle   = clampText(post('app_title', 'Wortwolke'), 100) ?: 'Wortwolke';
+        $adminPass  = is_string($_POST['admin_pass'] ?? null)  ? $_POST['admin_pass']  : '';
+        $adminPass2 = is_string($_POST['admin_pass2'] ?? null) ? $_POST['admin_pass2'] : '';
+        if ($err = passwordError($adminPass)) $errors[] = 'Admin-' . $err;
         if ($adminPass !== $adminPass2) $errors[] = 'Passwörter stimmen nicht überein.';
 
         if ($dbType === 'mysql') {
-            $dbHost = trim($_POST['db_host'] ?? 'localhost');
+            $dbHost = post('db_host', 'localhost');
             $dbPort = (int) ($_POST['db_port'] ?? 3306);
-            $dbName = trim($_POST['db_name'] ?? 'wordcloud');
-            $dbUser = trim($_POST['db_user'] ?? '');
-            $dbPass = trim($_POST['db_pass'] ?? '');
+            $dbName = post('db_name', 'wordcloud');
+            $dbUser = post('db_user', '');
+            $dbPass = post('db_pass', '');
             if (empty($dbUser)) $errors[] = 'Datenbankbenutzer eingeben.';
             if (empty($errors)) {
                 $test = DB::testConnection($dbHost, $dbPort, $dbName, $dbUser, $dbPass);
                 if (!$test['success']) $errors[] = 'Datenbankverbindung fehlgeschlagen: ' . $test['error'];
             }
         } else {
-            $dbPath = trim($_POST['db_path'] ?? (APP_ROOT . '/data/wordcloud.sqlite'));
+            $dbPath = post('db_path', (APP_ROOT . '/data/wordcloud.sqlite'));
             if (empty($dbPath)) $dbPath = APP_ROOT . '/data/wordcloud.sqlite';
-            if (!str_starts_with($dbPath, '/') && !preg_match('#^[A-Za-z]:[\\\\/]#', $dbPath)) {
+            if (!str_starts_with($dbPath, '/')) {
                 $errors[] = 'Bitte einen absoluten Pfad für die SQLite-Datei angeben.';
+            } elseif (!preg_match('/\.(sqlite3?|db)$/i', $dbPath)) {
+                $errors[] = 'Die SQLite-Datei muss auf .sqlite, .sqlite3 oder .db enden.';
             }
-            // Prevent placing the database inside the web root (public/)
-            $publicReal = realpath(APP_ROOT . '/public') ?: (APP_ROOT . '/public');
+            // Datenbank nie im Web-Root (public/) – Pfad vorher normalisieren ("/./", "/../")
+            $dbPath     = normalizePath($dbPath);
+            $publicReal = realpath(APP_ROOT . '/public') ?: normalizePath(APP_ROOT . '/public');
             $dbReal     = realpath(dirname($dbPath)) ?: dirname($dbPath);
             if (str_starts_with($dbReal . '/', $publicReal . '/')) {
                 $errors[] = 'Die SQLite-Datei darf nicht im Web-Root (public/) liegen.';
@@ -157,6 +158,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
     <?php else: ?>
         <h5 class="fw-semibold mb-1">Einrichtung</h5>
         <p class="text-muted small mb-4">Datenbanktyp, Zugangsdaten und Admin-Passwort festlegen.</p>
+        <?php if (documentRootMismatch()): ?>
+        <div class="alert alert-danger small">
+            <strong>Achtung:</strong> Der DocumentRoot des Webservers zeigt nicht auf <code>public/</code>.
+            Dadurch können Datenbank, Konfiguration und <code>.git</code> aus dem Internet abrufbar sein.
+            Bitte zuerst die Webserver-Konfiguration korrigieren (siehe README).
+        </div>
+        <?php endif; ?>
 
         <?php if (!empty($errors)): ?>
         <div class="alert alert-danger">
@@ -201,7 +209,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
                     <div class="col-8">
                         <label class="form-label small fw-semibold">Host</label>
                         <input type="text" name="db_host" class="form-control"
-                               value="<?= htmlspecialchars($_POST['db_host'] ?? 'localhost') ?>">
+                               value="<?= htmlspecialchars(post('db_host', 'localhost')) ?>">
                     </div>
                     <div class="col-4">
                         <label class="form-label small fw-semibold">Port</label>
@@ -213,12 +221,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
                     <div class="col-4">
                         <label class="form-label small fw-semibold">Datenbankname</label>
                         <input type="text" name="db_name" class="form-control"
-                               value="<?= htmlspecialchars($_POST['db_name'] ?? 'wordcloud') ?>">
+                               value="<?= htmlspecialchars(post('db_name', 'wordcloud')) ?>">
                     </div>
                     <div class="col-4">
                         <label class="form-label small fw-semibold">Benutzer</label>
                         <input type="text" name="db_user" class="form-control"
-                               value="<?= htmlspecialchars($_POST['db_user'] ?? '') ?>">
+                               value="<?= htmlspecialchars(post('db_user', '')) ?>">
                     </div>
                     <div class="col-4">
                         <label class="form-label small fw-semibold">Passwort</label>
@@ -239,7 +247,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
                 <div class="mb-2">
                     <label class="form-label small fw-semibold">Dateipfad (absolut, außerhalb public/)</label>
                     <input type="text" name="db_path" class="form-control font-monospace"
-                           value="<?= htmlspecialchars($_POST['db_path'] ?? (APP_ROOT . '/data/wordcloud.sqlite')) ?>">
+                           value="<?= htmlspecialchars(post('db_path', (APP_ROOT . '/data/wordcloud.sqlite'))) ?>">
                     <div class="text-muted small mt-1">
                         Das Verzeichnis wird automatisch angelegt. Stelle sicher, dass der Web-Server Schreibrechte hat.
                     </div>
@@ -254,7 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['step'])) {
             <div class="mb-3">
                 <label class="form-label small fw-semibold">Anwendungstitel</label>
                 <input type="text" name="app_title" class="form-control"
-                       value="<?= htmlspecialchars($_POST['app_title'] ?? 'Wortwolke') ?>">
+                       value="<?= htmlspecialchars(post('app_title', 'Wortwolke')) ?>">
             </div>
 
             <h6 class="fw-semibold text-muted mb-2">Admin-Zugang</h6>

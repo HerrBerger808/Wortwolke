@@ -56,10 +56,11 @@ Die Embed-Codes werden im Admin-Bereich und in der Gastadmin-Ansicht als fertige
 - PHP ≥ 8.0 mit `pdo_mysql` **oder** `pdo_sqlite` sowie `curl`, `gd`, `fileinfo`, `mbstring`
 - MariaDB / MySQL ≥ 10.3 **oder** SQLite (kein separater Server nötig)
 - Apache mit `AllowOverride All` für `public/` (für nginx siehe unten)
-- Ausgehender HTTPS-Zugriff auf `symbole.urff.app` (Symbolsuche und Bild-Cache)
+- Ausgehender HTTPS-Zugriff des **Servers** auf `symbole.urff.app` (Symbolsuche und Bild-Cache)
 
-Alle Bibliotheken (Bootstrap, Bootstrap Icons, QR-Code, html2canvas) liegen lokal unter `public/assets/` –
-es werden keine externen CDNs geladen, die IP-Adressen der Teilnehmenden gehen nicht an Dritte.
+Alle Bibliotheken (Bootstrap, Bootstrap Icons, QR-Code, html2canvas) liegen lokal unter `public/assets/`.
+Auch die Symbolbilder liefert der eigene Server aus (Bild-Proxy mit lokalem Cache) – die Browser der
+Teilnehmenden laden nichts von Dritt-Servern, ihre IP-Adressen gehen nicht an Dritte.
 
 ---
 
@@ -70,8 +71,8 @@ es werden keine externen CDNs geladen, die IP-Adressen der Teilnehmenden gehen n
 Kein separater Datenbankserver nötig – ideal für kleine Schulinstallationen.
 
 ```bash
-git clone <repo-url> /var/www/html/wortwolke
-cd /var/www/html/wortwolke
+git clone <repo-url> /var/www/wortwolke
+cd /var/www/wortwolke
 # Der Webserver darf nur in diese Verzeichnisse schreiben:
 chown www-data data public/uploads public/cache public/cache/symbols
 # Nur für die Installation (config.php und install.lock werden angelegt):
@@ -85,8 +86,8 @@ Anschließend das Schreibrecht im Programmverzeichnis wieder entziehen (siehe Ch
 ### Option B – MySQL / MariaDB
 
 ```bash
-git clone <repo-url> /var/www/html/wortwolke
-cd /var/www/html/wortwolke
+git clone <repo-url> /var/www/wortwolke
+cd /var/www/wortwolke
 chown www-data public/uploads public/cache public/cache/symbols
 chown www-data .   # nur für die Installation
 ```
@@ -120,13 +121,16 @@ php -r "echo password_hash('meinPasswort', PASSWORD_BCRYPT, ['cost'=>12]);"
 
 > **Wichtig:** Der `DocumentRoot` muss auf den Unterordner `public/` zeigen,
 > damit `includes/`, `config.php` und die SQLite-Datei nicht über das Web erreichbar sind.
+> Das Programm **nicht** unter `/var/www/html/` ablegen: Die Standard-Seite von Apache liefert diesen Ordner
+> aus und ignoriert dort `.htaccess`-Dateien – Datenbank und `.git` wären dann per IP-Adresse abrufbar.
+> Die Standard-Seite am besten deaktivieren: `a2dissite 000-default && systemctl reload apache2`.
 
 ```apache
 <VirtualHost *:443>
     ServerName wortwolke.schule.de
-    DocumentRoot /var/www/html/wortwolke/public
+    DocumentRoot /var/www/wortwolke/public
 
-    <Directory /var/www/html/wortwolke/public>
+    <Directory /var/www/wortwolke/public>
         AllowOverride All
         Require all granted
     </Directory>
@@ -144,7 +148,7 @@ Anwendung selbst – sie greifen daher auch ohne `mod_headers` und unter nginx.
 `.htaccess`-Dateien werden von nginx ignoriert. Die wichtigsten Regeln müssen dort manuell gesetzt werden:
 
 ```nginx
-root /var/www/html/wortwolke/public;
+root /var/www/wortwolke/public;
 
 # Keine Skriptausführung in Upload- und Cache-Verzeichnis
 location ~* ^/(uploads|cache)/.*\.(php\d?|phtml|phar|html?|svg)$ { deny all; }
@@ -157,7 +161,9 @@ location ~* \.(sqlite3?|db|log|bak|sql|lock)$ { deny all; }
 
 ## Produktivbetrieb – Checkliste
 
-- [ ] `DocumentRoot` zeigt auf `public/` (bei falscher Konfiguration sperrt die Root-`.htaccess` alles)
+- [ ] `DocumentRoot` zeigt auf `public/`, das Programm liegt **nicht** unter `/var/www/html/` (Admin-Übersicht und
+  Installer warnen, wenn der DocumentRoot falsch ist). Prüfen – alle Aufrufe müssen 403 oder 404 liefern:
+  `curl -I http://<server-ip>/wortwolke/data/wordcloud.sqlite` und `curl -I http://<server-ip>/wortwolke/.git/config`
 - [ ] HTTPS aktiv; in `config.php` `APP_URL` setzen (feste Adresse für Links und QR-Codes)
 - [ ] `APP_TIMEZONE` stimmt (Standard `Europe/Berlin`) – wichtig für Schließzeiten und Ablauf
 - [ ] `APP_DEBUG` ist **nicht** gesetzt (Fehler landen nur im Server-Log, Besucher sehen eine neutrale Fehlerseite)
@@ -171,6 +177,9 @@ location ~* \.(sqlite3?|db|log|bak|sql|lock)$ { deny all; }
   Aufbewahrungsfrist unter *Einstellungen* prüfen
 - [ ] Backups: `data/wordcloud.sqlite` (bzw. `mysqldump`) und `public/uploads/`
 - [ ] Updates per `git pull` – Datenbank-Änderungen werden beim nächsten Aufruf automatisch übernommen
+  (nach diesem Update müssen sich angemeldete Admins/Lehrkräfte einmal neu anmelden)
+- [ ] Access-Logs: Gast-Admin-Links enthalten ihr Zugangstoken in der URL – Logs entsprechend schützen
+  bzw. mit `%U` statt `%r` (ohne Query-String) protokollieren
 
 ---
 
@@ -259,21 +268,27 @@ location ~* \.(sqlite3?|db|log|bak|sql|lock)$ { deny all; }
 ## Sicherheitshinweise
 
 - Passwörter: bcrypt (cost 12, automatisch gesaltet), Verarbeitung nur über `password_hash` / `password_verify`
-- Login: Sperre nach 5 Fehlversuchen pro IP und Benutzername für 15 Minuten; gelöschte oder herabgestufte Konten verlieren sofort ihre Rechte
+- Login: max. 5 Fehlversuche pro Netz und Benutzer, 20 pro Benutzer insgesamt und 100 pro Netz in 15 Minuten
+  (atomar gezählt, IPv6 pro /64-Netz, Zähler pseudonymisiert per HMAC). Gelöschte oder herabgestufte Konten
+  und geänderte Passwörter beenden bestehende Anmeldungen sofort
 - Rollen: Lehrkräfte sehen und verwalten nur eigene Sitzungen; Einstellungen und Benutzerverwaltung nur für Admins
 - CSRF-Schutz auf allen Formularen, Sitzungs-Cookies `HttpOnly` + `SameSite=Strict` (+ `Secure` bei HTTPS), Strict-Mode gegen Session-Fixation
 - Teilnehmende bekommen keine Cookies; die Teilnehmer-APIs funktionieren nur mit dem Sitzungscode (kein Durchzählen von IDs)
-- Bilder: Externe Symbolbilder nur von `https://symbole.urff.app` (strikte Allowlist, keine Weiterleitungen); beim Caching wird der Dateityp anhand des Inhalts bestimmt. Uploads werden per GD neu kodiert
+- Bilder: Symbolbilder lädt nur der Server – ausschließlich echte Bildpfade von `https://symbole.urff.app/images/`
+  (keine Weiterleitungen, Größen- und Zeitlimit, Dateityp anhand des Inhalts) – und liefert sie aus dem lokalen
+  Cache bzw. über den Bild-Proxy `/api/symbol.php` aus. Uploads werden per GD neu kodiert (max. 25 Megapixel)
 - In `uploads/` und `cache/` ist die Ausführung von Skripten per `.htaccess` gesperrt
 - Abstimmung: Beschriftung und Bild bestimmt immer der Server – bei vorgegebenen Symbolen aus der Sitzung, bei gesuchten Symbolen
   aus dem serverseitigen Suchergebnis-Cache. Eigene Texte lassen sich so nicht in die Wolke schmuggeln. Nach Schließzeit oder
   Ablauf werden keine Stimmen mehr angenommen
 - CSV-Export ist gegen Formel-Injection geschützt
-- Content Security Policy: Skripte, Styles und Schriften nur vom eigenen Server, Bilder zusätzlich von `symbole.urff.app`;
+- Content Security Policy: Skripte, Styles, Schriften und Bilder nur vom eigenen Server;
   Einbetten per iframe nur für `join.php` und `results.php` erlaubt
 - Installer: nach der Installation gesperrt (`install.lock`), `config.php` und SQLite-Datei mit Rechten `640`,
   SQLite-Pfad muss absolut sein und außerhalb von `public/` liegen
-- Gastsitzungen: standardmäßig max. 20 gleichzeitig aktiv
+- Gastsitzungen: standardmäßig max. 20 gleichzeitig bestehende (nicht abgelaufene) Sitzungen,
+  max. 10 neue pro Stunde und Netz; Suche, Abstimmung und Bild-Proxy sind ebenfalls ratenbegrenzt
+- Teilnehmer-Token werden im Header statt in der URL übertragen (nicht in Server-Logs)
 - Der `DocumentRoot` zeigt auf `public/`; `includes/` und `data/` sind zusätzlich per `.htaccess` gesperrt
 
 ---

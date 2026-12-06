@@ -1,7 +1,7 @@
 <?php
 /**
  * Aktuelle Cloud-Daten abrufen (Polling)
- * GET /api/data.php?code=XXXXXX&token=xxxxx
+ * GET /api/data.php?code=XXXXXX   (Header X-WC-Token: Teilnehmer-Token, optional)
  * Kein Login erforderlich.
  */
 define('APP_ROOT', dirname(__DIR__, 2));
@@ -9,7 +9,8 @@ define('NO_SESSION', true);
 require_once APP_ROOT . '/includes/bootstrap.php';
 
 $code  = is_string($_GET['code'] ?? null)  ? strtoupper(trim($_GET['code'])) : '';
-$token = is_string($_GET['token'] ?? null) ? trim($_GET['token']) : '';
+// Token im Header statt in der URL – landet so nicht in Server-Logs
+$token = is_string($_SERVER['HTTP_X_WC_TOKEN'] ?? null) ? trim($_SERVER['HTTP_X_WC_TOKEN']) : '';
 
 $mgr     = new WordCloudManager();
 $session = preg_match('/^[A-Z0-9]{4,8}$/', $code) ? $mgr->getSessionByCode($code) : null;

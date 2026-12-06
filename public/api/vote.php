@@ -26,6 +26,11 @@ if (!preg_match('/^[A-Z0-9]{4,8}$/', $code))  jsonResponse(['success' => false, 
 if (!WordCloudManager::isValidToken($token)) jsonResponse(['success' => false, 'error' => 'Ungültiges Token'], 400);
 if ($arasaacId === 0)                         jsonResponse(['success' => false, 'error' => 'Ungültige Symbol-ID'], 400);
 
+// Großzügig (ganze Klassen teilen sich oft eine IP), bremst aber automatisierte Massen-Stimmen
+if (rateLimitExceeded('vote', 1200, 60)) {
+    jsonResponse(['success' => false, 'error' => 'Zu viele Anfragen – bitte kurz warten.'], 429);
+}
+
 try {
     $mgr = new WordCloudManager();
     jsonResponse($mgr->toggleVote($code, $token, $arasaacId));

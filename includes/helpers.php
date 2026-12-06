@@ -116,29 +116,100 @@ function clampText(string $s, int $max): string
     return mb_substr(trim($s), 0, $max);
 }
 
+/** Geheimer Schlüssel für Pseudonymisierung (APP_SECRET oder aus config.php abgeleitet) */
+function appSecret(): string
+{
+    static $secret = null;
+    if ($secret === null) {
+        $material = defined('APP_SECRET') ? APP_SECRET
+            : (defined('ADMIN_HASH') ? ADMIN_HASH : '') . (defined('DB_PASS') ? DB_PASS : '') . (defined('DB_PATH') ? DB_PATH : '');
+        $secret = hash('sha256', 'wortwolke|' . $material . '|' . APP_ROOT, true);
+    }
+    return $secret;
+}
+
+/** Client-Netz: IPv4-Adresse bzw. IPv6-/64-Präfix (verhindert Umgehung durch wechselnde IPv6-Adressen) */
+function clientNet(): string
+{
+    $ip  = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $bin = @inet_pton($ip);
+    if ($bin === false) return $ip;
+    if (strlen($bin) === 16) {
+        if (str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff")) return inet_ntop(substr($bin, 12));
+        return bin2hex(substr($bin, 0, 8)) . '::/64';
+    }
+    return $ip;
+}
+
+/** Zähler-Schlüssel: HMAC statt Klartext/einfachem Hash (IP-Adressen nicht rückrechenbar) */
+function counterKey(string $data): string
+{
+    return hash_hmac('sha256', $data, appSecret());
+}
+
 /**
- * Einfache Ratenbegrenzung pro IP (Zähler je Zeitfenster in wordcloud_login_attempts).
- * true = Limit überschritten. Bei DB-Problemen wird nicht blockiert.
+ * Zähler atomar erhöhen und neuen Stand liefern (festes Zeitfenster ab dem ersten Ereignis).
+ * Atomar per UPSERT – parallele Anfragen können das Limit nicht umgehen.
  */
+function bumpCounter(string $key, int $windowSeconds): int
+{
+    $pdo = DB::get();
+    $now = time();
+    $sql = DB::getType() === 'sqlite'
+        ? "INSERT INTO wordcloud_login_attempts (ip_hash, fails, last_at) VALUES (:k, 1, :now)
+           ON CONFLICT(ip_hash) DO UPDATE SET
+               fails   = CASE WHEN last_at < :old  THEN 1    ELSE fails + 1 END,
+               last_at = CASE WHEN last_at < :old2 THEN :now2 ELSE last_at END"
+        : "INSERT INTO wordcloud_login_attempts (ip_hash, fails, last_at) VALUES (:k, 1, :now)
+           ON DUPLICATE KEY UPDATE
+               fails   = IF(last_at < :old,  1,     fails + 1),
+               last_at = IF(last_at < :old2, :now2, last_at)";
+    $pdo->prepare($sql)->execute([
+        ':k' => $key, ':now' => $now, ':old' => $now - $windowSeconds,
+        ':old2' => $now - $windowSeconds, ':now2' => $now,
+    ]);
+    $stmt = $pdo->prepare("SELECT fails FROM wordcloud_login_attempts WHERE ip_hash = :k");
+    $stmt->execute([':k' => $key]);
+    return (int) $stmt->fetchColumn();
+}
+
+/** Ratenbegrenzung pro Client-Netz. true = Limit überschritten. Bei DB-Problemen wird nicht blockiert. */
 function rateLimitExceeded(string $bucket, int $max, int $windowSeconds): bool
 {
     try {
-        $pdo  = DB::get();
-        $key  = hash('sha256', 'rl|' . $bucket . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
-        $now  = time();
-        $stmt = $pdo->prepare("SELECT fails, last_at FROM wordcloud_login_attempts WHERE ip_hash = :k");
-        $stmt->execute([':k' => $key]);
-        $row = $stmt->fetch();
-        if ($row && $now - (int) $row['last_at'] < $windowSeconds) {
-            if ((int) $row['fails'] >= $max) return true;
-            $pdo->prepare("UPDATE wordcloud_login_attempts SET fails = fails + 1 WHERE ip_hash = :k")
-                ->execute([':k' => $key]);
-        } else {
-            $pdo->prepare("REPLACE INTO wordcloud_login_attempts (ip_hash, fails, last_at) VALUES (:k, 1, :t)")
-                ->execute([':k' => $key, ':t' => $now]);
-        }
-    } catch (\Throwable $e) {}
-    return false;
+        return bumpCounter(counterKey('rl|' . $bucket . '|' . clientNet()), $windowSeconds) > $max;
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
+/** Passwortregeln (bcrypt: max. 72 Byte, keine Nullbytes); null = in Ordnung */
+function passwordError(string $password): ?string
+{
+    if (strlen($password) < 8)            return 'Passwort muss mindestens 8 Zeichen haben.';
+    if (strlen($password) > 72)           return 'Passwort darf höchstens 72 Byte lang sein.';
+    if (str_contains($password, "\0"))    return 'Passwort enthält ungültige Zeichen.';
+    return null;
+}
+
+/** true, wenn der Webserver-DocumentRoot nicht auf public/ zeigt (dann wären z.B. data/ und .git erreichbar) */
+function documentRootMismatch(): bool
+{
+    $docRoot = realpath((string) ($_SERVER['DOCUMENT_ROOT'] ?? ''));
+    $public  = realpath(APP_ROOT . '/public');
+    return $docRoot !== false && $public !== false && $docRoot !== $public;
+}
+
+/** Pfad lexikalisch normalisieren ("." und ".." auflösen), ohne dass er existieren muss */
+function normalizePath(string $path): string
+{
+    $parts = [];
+    foreach (explode('/', str_replace('\\', '/', $path)) as $part) {
+        if ($part === '' || $part === '.') continue;
+        if ($part === '..') { array_pop($parts); continue; }
+        $parts[] = $part;
+    }
+    return '/' . implode('/', $parts);
 }
 
 /** Sicherheits-Header für alle PHP-Seiten (unabhängig von Apache mod_headers / nginx) */
@@ -153,7 +224,7 @@ function sendSecurityHeaders(): void
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; "
-         . "script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://symbole.urff.app; "
+         . "script-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; "
          . "connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
          . ($embeddable ? '' : "; frame-ancestors 'self'"));
     if (!$embeddable) header('X-Frame-Options: SAMEORIGIN');

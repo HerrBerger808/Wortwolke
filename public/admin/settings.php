@@ -18,9 +18,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $retHours       = max(0, min(23,  (int) ($_POST['ret_hours']   ?? 0)));
     $retTotalHours  = $retDays * 24 + $retHours;
     $guestMaxActive  = max(0, min(9999, (int) ($_POST['guest_max_active'] ?? WordCloudManager::DEFAULT_GUEST_MAX_ACTIVE)));
-    $guestExpiryMode = in_array($_POST['guest_expiry_mode'] ?? '', ['creation','activity']) ? $_POST['guest_expiry_mode'] : 'creation';
-    $displayMode     = in_array($_POST['display_mode'] ?? '', ['cloud','list','umfrage']) ? $_POST['display_mode'] : 'cloud';
-    $impressumUrl    = trim($_POST['impressum_url'] ?? '');
+    $guestExpiryMode = in_array(post('guest_expiry_mode', ''), ['creation','activity']) ? post('guest_expiry_mode') : 'creation';
+    $displayMode     = in_array(post('display_mode', ''), ['cloud','list','umfrage']) ? post('display_mode') : 'cloud';
+    $impressumUrl    = post('impressum_url', '');
     if ($impressumUrl && (!filter_var($impressumUrl, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $impressumUrl))) {
         $impressumUrl = '';
     }
@@ -139,7 +139,7 @@ echo renderFlash();
 
                 <!-- Max. Gastsitzungen -->
                 <label class="form-label fw-semibold" for="guestMaxActive">
-                    Max. gleichzeitig aktive Gastsitzungen (Limit für fremde Wortwolken)
+                    Max. gleichzeitig bestehende Gastsitzungen (noch nicht abgelaufen, offen oder geschlossen)
                 </label>
                 <div class="input-group mb-1" style="max-width:200px;">
                     <input type="number" name="guest_max_active" id="guestMaxActive"

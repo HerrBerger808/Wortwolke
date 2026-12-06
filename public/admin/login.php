@@ -16,15 +16,14 @@ $redirect = (is_string($raw) && preg_match('#^/(?![/\\\\])[^\\\\\s]*$#', $raw)) 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
     $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-    if (Auth::isLockedOut($username)) {
-        $error = 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.';
-    } elseif (Auth::login($username, $password)) {
+    $result = Auth::attemptLogin($username, $password);
+    if ($result === 'ok') {
         header('Location: ' . $redirect);
         exit;
-    } else {
-        $error = 'Falscher Benutzername oder falsches Passwort.';
-        sleep(1);
     }
+    $error = $result === 'locked'
+        ? 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.'
+        : 'Falscher Benutzername oder falsches Passwort.';
 }
 
 $title = appTitle();
@@ -64,7 +63,7 @@ $title = appTitle();
                     <label class="form-label fw-semibold">Benutzername</label>
                     <input type="text" name="username" class="form-control form-control-lg"
                            autofocus autocomplete="username" placeholder="Benutzername"
-                           value="<?= e($_POST['username'] ?? '') ?>">
+                           value="<?= e(post('username')) ?>">
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Passwort</label>

@@ -30,6 +30,13 @@ adminHead('Übersicht');
 adminNav('/admin/');
 echo renderFlash();
 ?>
+<?php if ($isAdmin && documentRootMismatch()): ?>
+<div class="alert alert-danger small">
+    <i class="bi bi-exclamation-octagon-fill me-2"></i><strong>Sicherheitswarnung:</strong>
+    Der DocumentRoot des Webservers zeigt nicht auf <code>public/</code> – Datenbank, Konfiguration und
+    <code>.git</code> könnten aus dem Internet abrufbar sein. Bitte die Webserver-Konfiguration korrigieren (siehe README).
+</div>
+<?php endif; ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <h2 class="fw-bold mb-0">

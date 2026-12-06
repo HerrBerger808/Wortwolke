@@ -101,6 +101,7 @@ if (DB::isConfigured()) {
             $mgr->setSetting('maint_last_run', (string) time());
             $mgr->cleanupExpiredGuestSessions();
             $mgr->cleanupAutoCloseSessions();
+            $mgr->purgeOldCounters();
         } catch (\Throwable $e) {
             error_log('Wortwolke: Wartung fehlgeschlagen: ' . $e->getMessage());
         }

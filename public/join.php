@@ -29,7 +29,7 @@ $presetsJson = $session
         array_map(fn($s) => [
             'id'        => (int) $s['arasaac_id'],
             'label'     => $s['label'],
-            'image_url' => WordCloudManager::sanitizeImageUrl((int) $s['arasaac_id'], (string) ($s['image_url'] ?? '')) ?: null,
+            'image_url' => WordCloudManager::displayImageUrl((int) $s['arasaac_id'], $s['image_url'] ?? null) ?: null,
         ], $session['predefined_symbols'] ?? []),
         JSON_UNESCAPED_UNICODE
     )
@@ -461,7 +461,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
         <?php foreach ($session['predefined_symbols'] as $sym): ?>
         <?php
             $aid    = (int)$sym['arasaac_id'];
-            $imgUrl = WordCloudManager::sanitizeImageUrl($aid, (string) ($sym['image_url'] ?? ''))
+            $imgUrl = WordCloudManager::displayImageUrl($aid, $sym['image_url'] ?? null)
                 ?: WordCloudManager::PLACEHOLDER_IMG;
         ?>
         <div class="sym-card" id="p<?= $aid ?>"
@@ -745,7 +745,7 @@ function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
     /* ---- Polling ---- */
     function pollCloud() {
-        fetch('/api/data.php?code=' + encodeURIComponent(SESSION_CODE) + '&token=' + encodeURIComponent(token))
+        fetch('/api/data.php?code=' + encodeURIComponent(SESSION_CODE), { headers: { 'X-WC-Token': token } })
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'closed') { location.reload(); return; }
